@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/enam_vitran_db
+    username: postgres
+    password: "<local-db-password>"
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 2
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+app:
+  storage:
+    mode: ${STORAGE_MODE:local}

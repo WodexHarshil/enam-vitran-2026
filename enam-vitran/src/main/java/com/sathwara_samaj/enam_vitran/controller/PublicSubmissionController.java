@@ -1,0 +1,141 @@
+package com.sathwara_samaj.enam_vitran.controller;
+
+import com.sathwara_samaj.enam_vitran.dto.MarksheetPublicViewDto;
+import com.sathwara_samaj.enam_vitran.dto.RegistrationStatusResponse;
+import com.sathwara_samaj.enam_vitran.dto.SubmissionResponse;
+import com.sathwara_samaj.enam_vitran.model.StudentSubmission;
+import com.sathwara_samaj.enam_vitran.service.RegistrationStatusService;
+import com.sathwara_samaj.enam_vitran.service.SubmissionService;
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class PublicSubmissionController {
+
+    private final SubmissionService submissionService;
+    private final RegistrationStatusService registrationStatusService;
+
+    @GetMapping("/registrations/status")
+    public ResponseEntity<RegistrationStatusResponse> getRegistrationStatus() {
+        var status = registrationStatusService.getStatus();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new RegistrationStatusResponse(status.open(), status.updatedAt()));
+    }
+
+    @PostMapping(value = "/submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<SubmissionResponse> submitForm(
+            @RequestParam("studentName") String studentName,
+            @RequestParam("studentSurname") String studentSurname,
+            @RequestParam("fatherName") String fatherName,
+            @RequestParam("fatherMobile") String fatherMobile,
+            @RequestParam("address") String address,
+            @RequestParam("studentType") String studentType,
+            @RequestParam(value = "schoolStandard", required = false) Integer schoolStandard,
+            @RequestParam(value = "schoolPercentage", required = false) BigDecimal schoolPercentage,
+            @RequestParam(value = "schoolPercentile", required = false) BigDecimal schoolPercentile,
+            @RequestParam(value = "collegeDegree", required = false) String collegeDegree,
+            @RequestParam(value = "collegeDegreeOther", required = false) String collegeDegreeOther,
+            @RequestParam(value = "collegeCourse", required = false) String collegeCourse,
+            @RequestParam(value = "collegeCourseOther", required = false) String collegeCourseOther,
+            @RequestParam(value = "collegeCgpa", required = false) BigDecimal collegeCgpa,
+            @RequestParam("resultYear") Integer resultYear,
+            @RequestPart("marksheet") MultipartFile marksheet
+    ) {
+        SubmissionResponse created = submissionService.createSubmission(
+                studentName,
+                studentSurname,
+                fatherName,
+                fatherMobile,
+                address,
+                studentType,
+                schoolStandard,
+                schoolPercentage,
+                schoolPercentile,
+                collegeDegree,
+                collegeDegreeOther,
+                collegeCourse,
+                collegeCourseOther,
+                collegeCgpa,
+                resultYear,
+                marksheet
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @GetMapping("/public/marksheets/{id}")
+    public ResponseEntity<MarksheetPublicViewDto> getMarksheetMetadata(
+            @PathVariable Long id,
+            @RequestParam("token") String token
+    ) throws IOException {
+        MarksheetPublicViewDto dto = submissionService.getPublicMarksheetInfo(id, token);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("Referrer-Policy", "no-referrer")
+                .body(dto);
+    }
+
+    @GetMapping("/public/marksheets/{id}/image")
+    public ResponseEntity<StreamingResponseBody> streamPublicMarksheetImage(
+            @PathVariable Long id,
+            @RequestParam("token") String token,
+            @RequestParam(value = "download", defaultValue = "false") boolean download
+    ) throws IOException {
+        StudentSubmission submission = submissionService.verifyAndGetByPublicToken(id, token);
+        return streamMarksheetResponse(submission, download);
+    }
+
+    public ResponseEntity<StreamingResponseBody> streamMarksheetResponse(
+            StudentSubmission submission,
+            boolean download
+    ) {
+        String ext = extensionFromContentType(submission.getMarksheetContentType());
+        String filename = submission.getSubmissionCode() + "_" + submission.getFatherMobile() + "." + ext;
+
+        ContentDisposition disposition = download
+                ? ContentDisposition.attachment().filename(filename).build()
+                : ContentDisposition.inline().filename(filename).build();
+
+        StreamingResponseBody body = outputStream -> {
+            try (InputStream in = submissionService.openMarksheetStream(submission)) {
+                in.transferTo(outputStream);
+            }
+        };
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(submission.getMarksheetContentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Referrer-Policy", "no-referrer")
+                .body(body);
+    }
+
+    private String extensionFromContentType(String contentType) {
+        if ("image/png".equalsIgnoreCase(contentType)) {
+            return "png";
+        }
+        if ("image/webp".equalsIgnoreCase(contentType)) {
+            return "webp";
+        }
+        return "jpg";
+    }
+}

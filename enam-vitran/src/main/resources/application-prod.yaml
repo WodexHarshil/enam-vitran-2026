@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    # Neon pooled PostgreSQL JDBC URL (replace <db-password> or override via SPRING_DATASOURCE_PASSWORD)
+    url: jdbc:postgresql://ep-polished-butterfly-beqb1hv0-pooler.c-9.us-east-2.aws.neon.tech/enam_vitran_db?sslmode=require&channelBinding=require
+    username: neondb_owner
+    password: "<db-password>"
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
+      connection-timeout: 30000
+      idle-timeout: 300000
+      max-lifetime: 900000
+  jpa:
+    hibernate:
+      ddl-auto: ${DDL_AUTO:update}
+    show-sql: false
