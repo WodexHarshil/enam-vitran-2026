@@ -1,19 +1,41 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+  signal
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { SubmissionResponse, StudentType } from '../../models/submission.model';
 import {
+  COMPULSORY_RESULT_YEAR_GUJARATI,
+  COMPULSORY_RESULT_YEAR_VALUE,
   COURSE_OPTIONS,
   DEGREE_OPTIONS,
-  RESULT_YEARS,
-  SCHOOL_STANDARDS
+  SCHOOL_STANDARDS,
+  toGujaratiDigits
 } from '../../data/education-catalog';
 import { SearchableSelectComponent } from '../../components/searchable-select/searchable-select.component';
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/heic',
+  'image/heif',
+  'application/pdf'
+]);
+
+const ALLOWED_EXTENSION_PATTERN = /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i;
 
 @Component({
   selector: 'app-student-form-page',
@@ -30,7 +52,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
           ← મુખ્ય પૃષ્ઠ પર પાછા જાઓ
         </a>
         <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-          સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬
+          શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬
         </span>
       </div>
 
@@ -51,7 +73,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
             હાલમાં રજીસ્ટ્રેશન બંધ છે
           </h1>
           <p class="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
-            સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬ માટે ઓનલાઈન વિદ્યાર્થી નોંધણી હાલમાં એડમિન દ્વારા બંધ કરવામાં આવી છે. હવે નવા ફોર્મ ભરી કે સબમિટ કરી શકાશે નહીં.
+            શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬ માટે ઓનલાઈન વિદ્યાર્થી નોંધણી હાલમાં એડમિન દ્વારા બંધ કરવામાં આવી છે. હવે નવા ફોર્મ ભરી કે સબમિટ કરી શકાશે નહીં.
           </p>
           <div class="mt-7">
             <a
@@ -75,7 +97,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
             ફોર્મ સફળતાપૂર્વક સબમિટ થઈ ગયું છે!
           </h1>
           <p class="mt-2 text-sm text-slate-600">
-            {{ receipt.studentName }} {{ receipt.studentSurname }} ની માર્કશીટ અને માહિતી સફળતાપૂર્વક નોંધાઈ ગઈ છે.
+            {{ receipt.studentSurname }} {{ receipt.studentName }} ની માર્કશીટ અને માહિતી સફળતાપૂર્વક નોંધાઈ ગઈ છે.
           </p>
 
           <div class="mx-auto mt-6 max-w-md rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
@@ -84,7 +106,10 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
               {{ receipt.submissionCode }}
             </p>
             <p class="mt-2 text-xs text-slate-600">
-              વિભાગ: {{ receipt.studentType === 'SCHOOL' ? 'શાળા વિભાગ' : 'કોલેજ વિભાગ' }} • પરિણામ વર્ષ: {{ receipt.resultYear }}
+              વિભાગ: {{ receipt.studentType === 'SCHOOL' ? 'શાળા વિભાગ' : 'કોલેજ વિભાગ' }} • પરિણામનું વર્ષ: {{ compulsoryYearLabel }}
+              @if (receipt.grade) {
+                • ગ્રેડ: {{ receipt.grade }}
+              }
             </p>
           </div>
 
@@ -112,7 +137,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
               વિદ્યાર્થી માર્કશીટ નોંધણી ફોર્મ
             </h1>
             <p class="mt-1.5 text-sm text-slate-200">
-              કૃપા કરીને નીચેની તમામ ફરજિયાત (<span class="font-bold text-amber-300">*</span>) વિગતો ચોકસાઈપૂર્વક ભરો અને મૂળ માર્કશીટનો ફોટો અપલોડ કરો.
+              કૃપા કરીને નીચેની તમામ ફરજિયાત (<span class="font-bold text-amber-300">*</span>) વિગતો ચોકસાઈપૂર્વક ભરો અને મૂળ માર્કશીટનો ફોટો અથવા દસ્તાવેજ અપલોડ કરો.
             </p>
           </div>
 
@@ -123,13 +148,32 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
               </div>
             }
 
-            <!-- Section 1: Basic Student Details -->
+            <!-- Section 1: Basic Student Details (Surname first, then Name) -->
             <div>
               <h2 class="border-b border-amber-100 pb-2 text-lg font-bold text-slate-900">
                 ૧. વિદ્યાર્થીની મૂળભૂત માહિતી
               </h2>
 
               <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label class="mb-1.5 block text-sm font-semibold text-slate-700">
+                    વિદ્યાર્થીની અટક <span class="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="studentSurname"
+                    [ngModel]="studentSurname()"
+                    (ngModelChange)="studentSurname.set($event)"
+                    placeholder="દા.ત. પરમાર / સતવારા"
+                    class="w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                    [class.border-red-400]="submittedAttempted() && !studentSurname().trim()"
+                    [class.border-slate-300]="!(submittedAttempted() && !studentSurname().trim())"
+                  />
+                  @if (submittedAttempted() && !studentSurname().trim()) {
+                    <p class="mt-1 text-xs text-red-600">વિદ્યાર્થીની અટક લખવી ફરજિયાત છે.</p>
+                  }
+                </div>
+
                 <div>
                   <label class="mb-1.5 block text-sm font-semibold text-slate-700">
                     વિદ્યાર્થીનું નામ <span class="text-red-600">*</span>
@@ -146,25 +190,6 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                   />
                   @if (submittedAttempted() && !studentName().trim()) {
                     <p class="mt-1 text-xs text-red-600">વિદ્યાર્થીનું નામ લખવું ફરજિયાત છે.</p>
-                  }
-                </div>
-
-                <div>
-                  <label class="mb-1.5 block text-sm font-semibold text-slate-700">
-                    વિદ્યાર્થીની અટક <span class="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="studentSurname"
-                    [ngModel]="studentSurname()"
-                    (ngModelChange)="studentSurname.set($event)"
-                    placeholder="દા.ત. પરમાર / સથવારા"
-                    class="w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                    [class.border-red-400]="submittedAttempted() && !studentSurname().trim()"
-                    [class.border-slate-300]="!(submittedAttempted() && !studentSurname().trim())"
-                  />
-                  @if (submittedAttempted() && !studentSurname().trim()) {
-                    <p class="mt-1 text-xs text-red-600">અટક લખવી ફરજિયાત છે.</p>
                   }
                 </div>
 
@@ -210,7 +235,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
                 <div class="sm:col-span-2">
                   <label class="mb-1.5 block text-sm font-semibold text-slate-700">
-                    સંપૂર્ણ સરનામું <span class="text-red-600">*</span>
+                    હાલનું સંપૂર્ણ સરનામું <span class="text-red-600">*</span>
                   </label>
                   <textarea
                     rows="2"
@@ -223,7 +248,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                     [class.border-slate-300]="!(submittedAttempted() && !address().trim())"
                   ></textarea>
                   @if (submittedAttempted() && !address().trim()) {
-                    <p class="mt-1 text-xs text-red-600">સરનામું લખવું ફરજિયાત છે.</p>
+                    <p class="mt-1 text-xs text-red-600">હાલનું સંપૂર્ણ સરનામું લખવું ફરજિયાત છે.</p>
                   }
                 </div>
               </div>
@@ -283,7 +308,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                     <select
                       name="schoolStandard"
                       [ngModel]="schoolStandard()"
-                      (ngModelChange)="schoolStandard.set($event ? +$event : null)"
+                      (ngModelChange)="onSchoolStandardChange($event)"
                       class="w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                       [class.border-red-400]="submittedAttempted() && !schoolStandard()"
                       [class.border-slate-300]="!(submittedAttempted() && !schoolStandard())"
@@ -298,64 +323,83 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                     }
                   </div>
 
-                  <div>
-                    <label class="mb-1.5 block text-sm font-semibold text-slate-700">
-                      ટકાવારી (%) <span class="text-red-600">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="1"
-                      max="100"
-                      name="schoolPercentage"
-                      [ngModel]="schoolPercentage()"
-                      (ngModelChange)="schoolPercentage.set($event)"
-                      placeholder="દા.ત. 89.50"
-                      class="w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                      [class.border-red-400]="submittedAttempted() && !isValidPercentage()"
-                      [class.border-slate-300]="!(submittedAttempted() && !isValidPercentage())"
-                    />
-                    @if (submittedAttempted() && !isValidPercentage()) {
-                      <p class="mt-1 text-xs text-red-600">માન્ય ટકાવારી (1 થી 100) દાખલ કરો.</p>
-                    }
-                  </div>
+                  @if (isBoardStandard()) {
+                    <!-- Only Percentile (compulsory) for Std 10 & 12 -->
+                    <div>
+                      <label class="mb-1.5 block text-sm font-semibold text-slate-700">
+                        પર્સેન્ટાઈલ <span class="text-red-600">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="100"
+                        name="schoolPercentile"
+                        [ngModel]="schoolPercentile()"
+                        (ngModelChange)="schoolPercentile.set($event)"
+                        placeholder="દા.ત. 96.40"
+                        class="w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                        [class.border-red-400]="submittedAttempted() && !isValidPercentile()"
+                        [class.border-slate-300]="!(submittedAttempted() && !isValidPercentile())"
+                      />
+                      @if (submittedAttempted() && !isValidPercentile()) {
+                        <p class="mt-1 text-xs text-red-600">ધોરણ ૧૦ અને ૧૨ માટે માન્ય પર્સેન્ટાઈલ (૦ થી ૧૦૦) દાખલ કરવા ફરજિયાત છે.</p>
+                      }
+                    </div>
+                  } @else if (schoolStandard() !== null) {
+                    <!-- Only Percentage (compulsory) for Std 1-9 & 11 -->
+                    <div>
+                      <label class="mb-1.5 block text-sm font-semibold text-slate-700">
+                        ટકાવારી (%) <span class="text-red-600">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        max="100"
+                        name="schoolPercentage"
+                        [ngModel]="schoolPercentage()"
+                        (ngModelChange)="schoolPercentage.set($event)"
+                        placeholder="દા.ત. 89.50"
+                        class="w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                        [class.border-red-400]="submittedAttempted() && !isValidPercentage()"
+                        [class.border-slate-300]="!(submittedAttempted() && !isValidPercentage())"
+                      />
+                      @if (submittedAttempted() && !isValidPercentage()) {
+                        <p class="mt-1 text-xs text-red-600">માન્ય ટકાવારી (૧ થી ૧૦૦) દાખલ કરવી ફરજિયાત છે.</p>
+                      }
+                    </div>
+                  } @else {
+                    <div class="flex items-center rounded-xl border border-dashed border-amber-300 bg-white/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600">
+                      ધોરણ પસંદ કરશો એટલે ધોરણ ૧૦ અને ૧૨ માટે પર્સેન્ટાઈલ તથા અન્ય ધોરણ માટે ટકાવારીની વિગત દેખાશે.
+                    </div>
+                  }
 
                   <div>
                     <label class="mb-1.5 block text-sm font-semibold text-slate-700">
-                      પર્સેન્ટાઈલ (વૈકલ્પિક / Optional)
+                      ગ્રેડ (વૈકલ્પિક)
                     </label>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="100"
-                      name="schoolPercentile"
-                      [ngModel]="schoolPercentile()"
-                      (ngModelChange)="schoolPercentile.set($event)"
-                      placeholder="દા.ત. 96.40 (ફરજિયાત નથી)"
-                      class="w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                      [class.border-red-400]="submittedAttempted() && !isValidPercentile()"
-                      [class.border-slate-300]="!(submittedAttempted() && !isValidPercentile())"
+                      type="text"
+                      maxlength="30"
+                      name="schoolGrade"
+                      [ngModel]="grade()"
+                      (ngModelChange)="grade.set($event)"
+                      placeholder="ગ્રેડ દાખલ કરો (ફરજિયાત નથી)"
+                      class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                     />
-                    @if (submittedAttempted() && !isValidPercentile()) {
-                      <p class="mt-1 text-xs text-red-600">પર્સેન્ટાઈલ 0 થી 100 ની વચ્ચે હોવા જોઈએ.</p>
-                    }
                   </div>
 
                   <div>
                     <label class="mb-1.5 block text-sm font-semibold text-slate-700">
                       પરિણામનું વર્ષ <span class="text-red-600">*</span>
                     </label>
-                    <select
-                      name="resultYearSchool"
-                      [ngModel]="resultYear()"
-                      (ngModelChange)="resultYear.set(+$event)"
-                      class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                    >
-                      @for (yr of years; track yr) {
-                        <option [value]="yr">{{ yr }}</option>
-                      }
-                    </select>
+                    <div class="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-100/60 px-3.5 py-2.5 text-sm font-bold text-slate-900">
+                      <span>{{ compulsoryYearLabel }}</span>
+                      <span class="rounded-md bg-amber-200/80 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                        ફરજિયાત
+                      </span>
+                    </div>
                   </div>
                 </div>
               } @else {
@@ -370,7 +414,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                       [value]="collegeDegree()"
                       (valueChange)="collegeDegree.set($event)"
                       placeholder="ડિગ્રી પસંદ કરો અથવા શોધો..."
-                      searchPlaceholder="ડિગ્રી શોધો (દા.ત. B.E., B.Com, MBBS...)"
+                      searchPlaceholder="ડિગ્રી શોધો (દા.ત. બી.ઈ., બી.કોમ., એમ.બી.બી.એસ...)"
                       [hasError]="submittedAttempted() && !collegeDegree()"
                     />
                     @if (submittedAttempted() && !collegeDegree()) {
@@ -408,7 +452,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                       [value]="collegeCourse()"
                       (valueChange)="collegeCourse.set($event)"
                       placeholder="કોર્સ પસંદ કરો અથવા શોધો..."
-                      searchPlaceholder="કોર્સ શોધો (Commerce, Science, Arts, Diploma...)"
+                      searchPlaceholder="કોર્સ શોધો (કોમર્સ, સાયન્સ, આર્ટ્સ, ડિપ્લોમા...)"
                       [hasError]="submittedAttempted() && !collegeCourse()"
                     />
                     @if (submittedAttempted() && !collegeCourse()) {
@@ -439,23 +483,7 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
                   <div>
                     <label class="mb-1.5 block text-sm font-semibold text-slate-700">
-                      પરિણામનું વર્ષ <span class="text-red-600">*</span>
-                    </label>
-                    <select
-                      name="resultYearCollege"
-                      [ngModel]="resultYear()"
-                      (ngModelChange)="resultYear.set(+$event)"
-                      class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                    >
-                      @for (yr of years; track yr) {
-                        <option [value]="yr">{{ yr }}</option>
-                      }
-                    </select>
-                  </div>
-
-                  <div>
-                    <label class="mb-1.5 block text-sm font-semibold text-slate-700">
-                      સીજીપીએ (CGPA / ૧૦ માંથી) <span class="text-red-600">*</span>
+                      સીજીપીએ (૧૦ માંથી) <span class="text-red-600">*</span>
                     </label>
                     <input
                       type="number"
@@ -471,80 +499,177 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
                       [class.border-slate-300]="!(submittedAttempted() && !isValidCgpa())"
                     />
                     @if (submittedAttempted() && !isValidCgpa()) {
-                      <p class="mt-1 text-xs text-red-600">માન્ય CGPA (0.1 થી 10) દાખલ કરો.</p>
+                      <p class="mt-1 text-xs text-red-600">માન્ય સીજીપીએ (૦.૧ થી ૧૦) દાખલ કરો.</p>
                     }
+                  </div>
+
+                  <div>
+                    <label class="mb-1.5 block text-sm font-semibold text-slate-700">
+                      ગ્રેડ (વૈકલ્પિક)
+                    </label>
+                    <input
+                      type="text"
+                      maxlength="30"
+                      name="collegeGrade"
+                      [ngModel]="grade()"
+                      (ngModelChange)="grade.set($event)"
+                      placeholder="ગ્રેડ દાખલ કરો (ફરજિયાત નથી)"
+                      class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                    />
+                  </div>
+
+                  <div class="sm:col-span-2">
+                    <label class="mb-1.5 block text-sm font-semibold text-slate-700">
+                      પરિણામનું વર્ષ <span class="text-red-600">*</span>
+                    </label>
+                    <div class="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-100/60 px-3.5 py-2.5 text-sm font-bold text-slate-900">
+                      <span>{{ compulsoryYearLabel }}</span>
+                      <span class="rounded-md bg-indigo-200/80 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
+                        ફરજિયાત
+                      </span>
+                    </div>
                   </div>
                 </div>
               }
             </div>
 
-            <!-- Section 3: Compulsory Original Marksheet Image Upload (Max 2 MB) -->
+            <!-- Section 3: Compulsory Original Marksheet Upload or Camera Capture -->
             <div>
               <h2 class="border-b border-amber-100 pb-2 text-lg font-bold text-slate-900">
-                ૩. મૂળ માર્કશીટનો ફોટો અપલોડ કરો <span class="text-red-600">*</span>
+                ૩. મૂળ માર્કશીટ અપલોડ કરો <span class="text-red-600">*</span>
               </h2>
               <p class="mt-1.5 text-xs text-slate-600">
-                ફરજિયાત: ફક્ત ઈમેજ ફોર્મેટ (<strong>JPG, JPEG, PNG અથવા WEBP</strong>) અને મહત્તમ કદ <strong>2 MB</strong>.
+                ફરજિયાત: તમારી મૂળ માર્કશીટનો ફોટો અથવા પીડીએફ ફાઈલ અપલોડ કરો, અથવા કેમેરાથી સીધો ફોટો પાડીને અપલોડ કરો.
               </p>
 
-              <label
-                class="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition"
-                [class.border-red-400]="(submittedAttempted() && !selectedFile()) || !!fileError()"
-                [class.bg-red-50/40]="!!fileError()"
-                [class.border-amber-300]="!fileError() && !(submittedAttempted() && !selectedFile())"
-                [class.bg-amber-50/30]="!fileError()"
-                [class.hover:bg-amber-50/70]="true"
-              >
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  (change)="onFileSelected($event)"
-                  class="hidden"
-                />
+              <!-- Hidden File & Mobile Camera Inputs -->
+              <input
+                #filePickerInput
+                type="file"
+                accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                (change)="onFileSelected($event)"
+                class="hidden"
+              />
+              <input
+                #cameraCaptureInput
+                type="file"
+                accept="image/*"
+                capture="environment"
+                (change)="onCameraCaptured($event)"
+                class="hidden"
+              />
 
-                <svg class="h-10 w-10 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                </svg>
+              <!-- Two Action Options: File Upload & Camera Capture -->
+              <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  (click)="triggerFilePicker()"
+                  class="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition"
+                  [class.border-red-400]="(submittedAttempted() && !selectedFile() && !pendingCameraFile()) || !!fileError()"
+                  [class.bg-red-50/40]="!!fileError()"
+                  [class.border-amber-300]="!fileError() && !(submittedAttempted() && !selectedFile())"
+                  [class.bg-amber-50/30]="!fileError()"
+                  [class.hover:bg-amber-50/70]="true"
+                >
+                  <svg class="h-10 w-10 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                  </svg>
+                  <p class="mt-3 text-sm font-bold text-slate-800">
+                    ફાઈલ / ગૅલેરીમાંથી પસંદ કરો
+                  </p>
+                  <p class="mt-1 text-xs text-slate-500">ફોટો અથવા પીડીએફ દસ્તાવેજ અપલોડ કરો</p>
+                </button>
 
-                @if (selectedFile(); as file) {
-                  <p class="mt-3 text-sm font-bold text-emerald-800">{{ file.name }}</p>
+                <button
+                  type="button"
+                  (click)="openCamera()"
+                  class="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 px-5 py-7 text-center transition hover:bg-indigo-50/80"
+                >
+                  <svg class="h-10 w-10 text-indigo-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+                  </svg>
+                  <p class="mt-3 text-sm font-bold text-indigo-900">
+                    કેમેરાથી ફોટો પાડો
+                  </p>
                   <p class="mt-1 text-xs text-slate-600">
-                    કદ: {{ formatSize(file.size) }} • બદલવા માટે અહીં ક્લિક કરો
+                    મોબાઈલ કેમેરો ખોલીને સીધો માર્કશીટનો ફોટો પાડો
                   </p>
-                } @else {
-                  <p class="mt-3 text-sm font-semibold text-slate-800">
-                    માર્કશીટનો ફોટો પસંદ કરવા અહીં ક્લિક કરો
-                  </p>
-                  <p class="mt-1 text-xs text-slate-500">JPG, PNG અથવા WEBP (મહત્તમ 2 MB)</p>
-                }
-              </label>
+                </button>
+              </div>
 
-              @if (fileError()) {
-                <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
-                  <span class="font-semibold">{{ fileError() }}</span>
-                  @if (oversizedImageFile()) {
+              <!-- Captured Photo Review Box (Retake / Use) -->
+              @if (pendingCameraFile() && !cameraModalOpen()) {
+                <div class="mt-4 rounded-2xl border-2 border-indigo-300 bg-indigo-50/50 p-4">
+                  <p class="text-sm font-bold text-indigo-950">
+                    કેમેરાથી પાડેલો માર્કશીટનો ફોટો તપાસો:
+                  </p>
+                  @if (pendingCameraPreviewUrl(); as camPreview) {
+                    <img
+                      [src]="camPreview"
+                      alt="કેમેરાથી પાડેલો ફોટો"
+                      class="mx-auto mt-3 max-h-80 rounded-xl border border-slate-200 bg-white object-contain shadow-sm"
+                    />
+                  }
+                  <div class="mt-4 flex flex-col gap-2.5 sm:flex-row">
                     <button
                       type="button"
-                      (click)="compressOversizedImage()"
-                      [disabled]="compressing()"
-                      class="rounded-lg bg-amber-600 px-3 py-1.5 font-bold text-white transition hover:bg-amber-700 disabled:opacity-60"
+                      (click)="retakeCameraPhoto()"
+                      class="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50"
                     >
-                      {{ compressing() ? 'રીસાઈઝ થઈ રહ્યું છે...' : 'ફોટો 2 MB ની અંદર ગોઠવો' }}
+                      ફરીથી ફોટો પાડો
                     </button>
-                  }
+                    <button
+                      type="button"
+                      (click)="useCapturedPhoto()"
+                      class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                    >
+                      આ ફોટો વાપરો
+                    </button>
+                  </div>
                 </div>
-              } @else if (submittedAttempted() && !selectedFile()) {
-                <p class="mt-1.5 text-xs text-red-600">મૂળ માર્કશીટનો ફોટો અપલોડ કરવો ફરજિયાત છે.</p>
               }
 
-              @if (previewUrl()) {
-                <div class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                  <p class="mb-2 text-xs font-semibold text-slate-600">માર્કશીટ પૂર્વદર્શન:</p>
-                  <img
-                    [src]="previewUrl()"
-                    alt="માર્કશીટ પૂર્વદર્શન"
-                    class="mx-auto max-h-80 rounded-xl object-contain shadow-sm"
-                  />
+              @if (fileError()) {
+                <div class="mt-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+                  {{ fileError() }}
+                </div>
+              } @else if (submittedAttempted() && !selectedFile()) {
+                <p class="mt-1.5 text-xs text-red-600">મૂળ માર્કશીટનો ફોટો અથવા ફાઈલ અપલોડ કરવી ફરજિયાત છે.</p>
+              }
+
+              @if (selectedFile(); as file) {
+                <div class="mt-4 overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p class="text-sm font-bold text-emerald-900">અપલોડ માટે પસંદ કરેલ ફાઈલ:</p>
+                      <p class="text-xs text-slate-700">
+                        {{ file.name }} • કદ: {{ formatSize(file.size) }}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      (click)="clearFileSelection()"
+                      class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50"
+                    >
+                      ફાઈલ દૂર કરો
+                    </button>
+                  </div>
+
+                  @if (previewUrl()) {
+                    @if (isSelectedPdf()) {
+                      <div class="mt-3 rounded-xl border border-slate-200 bg-white p-4 text-center">
+                        <p class="text-sm font-bold text-slate-800">પીડીએફ માર્કશીટ પસંદ કરવામાં આવી છે</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ file.name }} ({{ formatSize(file.size) }})</p>
+                      </div>
+                    } @else {
+                      <img
+                        [src]="previewUrl()"
+                        alt="માર્કશીટ પૂર્વદર્શન"
+                        class="mx-auto mt-3 max-h-80 rounded-xl border border-slate-200 bg-white object-contain shadow-sm"
+                      />
+                    }
+                  }
                 </div>
               }
             </div>
@@ -570,36 +695,111 @@ const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
           </form>
         </div>
       }
+
+      <!-- Desktop Live Camera Modal -->
+      @if (cameraModalOpen()) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          (click)="closeCameraModal()"
+        >
+          <div
+            class="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
+              <h3 class="text-base font-bold text-amber-300">કેમેરાથી માર્કશીટનો ફોટો પાડો</h3>
+              <button
+                type="button"
+                (click)="closeCameraModal()"
+                class="rounded-lg bg-white/10 px-3 py-1 text-xs font-bold text-white hover:bg-white/20"
+              >
+                બંધ કરો ✕
+              </button>
+            </div>
+
+            <div class="bg-slate-950 p-4 text-center">
+              @if (cameraStreamError()) {
+                <div class="rounded-2xl bg-red-950/80 p-6 text-sm text-red-100">
+                  <p class="font-semibold">{{ cameraStreamError() }}</p>
+                  <button
+                    type="button"
+                    (click)="fallbackToNativeCameraInput()"
+                    class="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                  >
+                    ડિવાઇસ કેમેરા / ફાઈલથી પસંદ કરો
+                  </button>
+                </div>
+              } @else if (pendingCameraPreviewUrl(); as capturedUrl) {
+                <img
+                  [src]="capturedUrl"
+                  alt="કેમેરાથી પાડેલો ફોટો"
+                  class="mx-auto max-h-[60vh] rounded-2xl object-contain"
+                />
+              } @else {
+                <video
+                  #cameraVideo
+                  autoplay
+                  playsinline
+                  muted
+                  class="mx-auto max-h-[60vh] w-full rounded-2xl bg-black object-contain"
+                ></video>
+              }
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3 border-t border-slate-100 bg-white px-5 py-4">
+              @if (!cameraStreamError()) {
+                @if (pendingCameraPreviewUrl()) {
+                  <button
+                    type="button"
+                    (click)="retakeCameraPhoto()"
+                    class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    ફરીથી ફોટો પાડો
+                  </button>
+                  <button
+                    type="button"
+                    (click)="useCapturedPhoto()"
+                    class="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                  >
+                    આ ફોટો વાપરો
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="captureDesktopFrame()"
+                    class="w-full rounded-xl bg-amber-600 px-6 py-3 text-sm font-extrabold text-white shadow hover:bg-amber-700"
+                  >
+                    ફોટો પાડો
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        </div>
+      }
     </section>
   `
 })
-export class StudentFormPage implements OnInit {
+export class StudentFormPage implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+
+  @ViewChild('filePickerInput') filePickerInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('cameraCaptureInput') cameraCaptureInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('cameraVideo') cameraVideo?: ElementRef<HTMLVideoElement>;
 
   readonly standards = SCHOOL_STANDARDS;
   readonly degrees = DEGREE_OPTIONS;
   readonly courses = COURSE_OPTIONS;
-  readonly years = RESULT_YEARS;
+  readonly compulsoryYearValue = COMPULSORY_RESULT_YEAR_VALUE;
+  readonly compulsoryYearLabel = COMPULSORY_RESULT_YEAR_GUJARATI;
 
   // Registration status check
   readonly checkingStatus = signal(true);
   readonly registrationsOpen = signal(true);
 
-  ngOnInit(): void {
-    this.api.getRegistrationStatus().subscribe({
-      next: (status) => {
-        this.registrationsOpen.set(status.open);
-        this.checkingStatus.set(false);
-      },
-      error: () => {
-        this.checkingStatus.set(false);
-      }
-    });
-  }
-
   // Basic fields
-  readonly studentName = signal('');
   readonly studentSurname = signal('');
+  readonly studentName = signal('');
   readonly fatherName = signal('');
   readonly fatherMobile = signal('');
   readonly address = signal('');
@@ -619,14 +819,20 @@ export class StudentFormPage implements OnInit {
   readonly collegeCourseOther = signal<string>('');
   readonly collegeCgpa = signal<string>('');
 
-  readonly resultYear = signal<number>(2026);
+  // Optional grade for both school and college
+  readonly grade = signal<string>('');
 
-  // Marksheet upload
+  // Marksheet upload & camera capture state
   readonly selectedFile = signal<File | null>(null);
-  readonly oversizedImageFile = signal<File | null>(null);
   readonly previewUrl = signal<string | null>(null);
   readonly fileError = signal<string | null>(null);
-  readonly compressing = signal(false);
+
+  readonly cameraModalOpen = signal(false);
+  readonly cameraStreamError = signal<string | null>(null);
+  readonly pendingCameraFile = signal<File | null>(null);
+  readonly pendingCameraPreviewUrl = signal<string | null>(null);
+
+  private activeMediaStream: MediaStream | null = null;
 
   // Submission state
   readonly submittedAttempted = signal(false);
@@ -634,8 +840,21 @@ export class StudentFormPage implements OnInit {
   readonly serverError = signal<string | null>(null);
   readonly submittedReceipt = signal<SubmissionResponse | null>(null);
 
+  readonly isBoardStandard = computed(() => {
+    const std = this.schoolStandard();
+    return std === 10 || std === 12;
+  });
+
+  readonly isSelectedPdf = computed(() => {
+    const f = this.selectedFile();
+    if (!f) {
+      return false;
+    }
+    return f.type.toLowerCase() === 'application/pdf' || /\.pdf$/i.test(f.name);
+  });
+
   readonly normalizedMobile = computed(() => {
-    let digits = this.fatherMobile().replace(/\D/g, '');
+    let digits = this.toAsciiDigits(this.fatherMobile()).replace(/\D/g, '');
     if (digits.length === 12 && digits.startsWith('91')) {
       digits = digits.slice(2);
     } else if (digits.length === 11 && digits.startsWith('0')) {
@@ -644,27 +863,44 @@ export class StudentFormPage implements OnInit {
     return digits;
   });
 
+  ngOnInit(): void {
+    this.api.getRegistrationStatus().subscribe({
+      next: (status) => {
+        this.registrationsOpen.set(status.open);
+        this.checkingStatus.set(false);
+      },
+      error: () => {
+        this.checkingStatus.set(false);
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.stopMediaStream();
+    this.clearPendingCamera();
+    this.clearFileSelection();
+  }
+
   isValidMobile(): boolean {
     return /^[6-9]\d{9}$/.test(this.normalizedMobile());
   }
 
   isValidPercentage(): boolean {
-    const val = Number(this.schoolPercentage());
-    return this.schoolPercentage().toString().trim() !== '' && Number.isFinite(val) && val > 0 && val <= 100;
+    const raw = this.toAsciiDigits(String(this.schoolPercentage() ?? '')).trim();
+    const val = Number(raw);
+    return raw !== '' && Number.isFinite(val) && val > 0 && val <= 100;
   }
 
   isValidPercentile(): boolean {
-    const raw = this.schoolPercentile();
-    if (raw === null || raw === undefined || String(raw).trim() === '') {
-      return true; // Optional
-    }
+    const raw = this.toAsciiDigits(String(this.schoolPercentile() ?? '')).trim();
     const val = Number(raw);
-    return Number.isFinite(val) && val >= 0 && val <= 100;
+    return raw !== '' && Number.isFinite(val) && val >= 0 && val <= 100;
   }
 
   isValidCgpa(): boolean {
-    const val = Number(this.collegeCgpa());
-    return this.collegeCgpa().toString().trim() !== '' && Number.isFinite(val) && val > 0 && val <= 10;
+    const raw = this.toAsciiDigits(String(this.collegeCgpa() ?? '')).trim();
+    const val = Number(raw);
+    return raw !== '' && Number.isFinite(val) && val > 0 && val <= 10;
   }
 
   selectStudentType(type: StudentType): void {
@@ -672,50 +908,200 @@ export class StudentFormPage implements OnInit {
     this.serverError.set(null);
   }
 
+  onSchoolStandardChange(raw: unknown): void {
+    const std = raw ? Number(raw) : null;
+    this.schoolStandard.set(std);
+    if (std === 10 || std === 12) {
+      this.schoolPercentage.set('');
+    } else {
+      this.schoolPercentile.set('');
+    }
+  }
+
+  triggerFilePicker(): void {
+    const input = this.filePickerInput?.nativeElement;
+    if (!input) {
+      return;
+    }
+    input.value = '';
+    input.click();
+  }
+
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
-    this.oversizedImageFile.set(null);
     this.fileError.set(null);
 
     if (!file) {
       return;
     }
 
-    const isImageMime = ALLOWED_MIME_TYPES.has(file.type.toLowerCase());
-    const isImageExt = /\.(jpe?g|png|webp)$/i.test(file.name);
-    if (!isImageMime && !isImageExt) {
+    if (!this.isAcceptedMarksheetFile(file)) {
       this.clearFileSelection();
-      this.fileError.set('માત્ર ઈમેજ ફોર્મેટ (JPG, JPEG, PNG અથવા WEBP) માન્ય છે.');
+      this.fileError.set('માત્ર ઈમેજ અથવા પીડીએફ ફાઈલ જ માન્ય છે.');
       return;
     }
 
-    if (file.size > MAX_FILE_BYTES) {
-      this.clearFileSelection();
-      this.oversizedImageFile.set(file);
-      this.fileError.set(`ફાઈલનું કદ (${this.formatSize(file.size)}) 2 MB થી વધુ છે. મહત્તમ 2 MB માન્ય છે.`);
-      return;
-    }
-
+    this.clearPendingCamera();
     this.applySelectedFile(file);
   }
 
-  async compressOversizedImage(): Promise<void> {
-    const rawFile = this.oversizedImageFile();
-    if (!rawFile) {
+  openCamera(): void {
+    this.fileError.set(null);
+    if (this.isMobileDevice() || !navigator.mediaDevices?.getUserMedia) {
+      this.triggerNativeCameraInput();
       return;
     }
-    this.compressing.set(true);
-    try {
-      const compressed = await this.resizeImageUnderLimit(rawFile, MAX_FILE_BYTES);
-      this.oversizedImageFile.set(null);
-      this.fileError.set(null);
-      this.applySelectedFile(compressed);
-    } catch {
-      this.fileError.set('ફોટો આપમેળે 2 MB ની અંદર ગોઠવી શકાયો નથી. કૃપા કરીને નાના કદનો ફોટો પસંદ કરો.');
-    } finally {
-      this.compressing.set(false);
+
+    this.clearPendingCamera();
+    this.cameraStreamError.set(null);
+    this.cameraModalOpen.set(true);
+    void this.startDesktopCamera();
+  }
+
+  onCameraCaptured(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    this.fileError.set(null);
+
+    if (!file) {
+      return;
     }
+
+    if (!this.isAcceptedMarksheetFile(file)) {
+      this.fileError.set('કૃપા કરીને કેમેરાથી માન્ય ફોટો પાડો.');
+      return;
+    }
+
+    this.setPendingCameraFile(file);
+  }
+
+  retakeCameraPhoto(): void {
+    this.clearPendingCamera();
+    if (this.cameraModalOpen()) {
+      void this.startDesktopCamera();
+    } else {
+      this.triggerNativeCameraInput();
+    }
+  }
+
+  useCapturedPhoto(): void {
+    const captured = this.pendingCameraFile();
+    if (!captured) {
+      return;
+    }
+    this.applySelectedFile(captured);
+    this.clearPendingCamera();
+    this.stopMediaStream();
+    this.cameraModalOpen.set(false);
+  }
+
+  closeCameraModal(): void {
+    this.stopMediaStream();
+    this.clearPendingCamera();
+    this.cameraStreamError.set(null);
+    this.cameraModalOpen.set(false);
+  }
+
+  fallbackToNativeCameraInput(): void {
+    this.closeCameraModal();
+    this.triggerNativeCameraInput();
+  }
+
+  captureDesktopFrame(): void {
+    const video = this.cameraVideo?.nativeElement;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          return;
+        }
+        const file = new File([blob], `marksheet-camera-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        this.stopMediaStream();
+        this.setPendingCameraFile(file);
+      },
+      'image/jpeg',
+      0.92
+    );
+  }
+
+  clearFileSelection(): void {
+    const existingUrl = this.previewUrl();
+    if (existingUrl) {
+      URL.revokeObjectURL(existingUrl);
+    }
+    this.selectedFile.set(null);
+    this.previewUrl.set(null);
+  }
+
+  private triggerNativeCameraInput(): void {
+    const input = this.cameraCaptureInput?.nativeElement;
+    if (!input) {
+      return;
+    }
+    input.value = '';
+    input.click();
+  }
+
+  private async startDesktopCamera(): Promise<void> {
+    this.stopMediaStream();
+    this.cameraStreamError.set(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      });
+      if (!this.cameraModalOpen()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.activeMediaStream = stream;
+      setTimeout(() => {
+        const video = this.cameraVideo?.nativeElement;
+        if (video) {
+          video.srcObject = stream;
+          void video.play().catch(() => {});
+        }
+      });
+    } catch {
+      this.cameraStreamError.set('કેમેરો ખોલી શકાયો નથી. કૃપા કરીને કેમેરાની પરવાનગી આપો અથવા નીચેથી ફાઈલ પસંદ કરો.');
+    }
+  }
+
+  private stopMediaStream(): void {
+    if (this.activeMediaStream) {
+      this.activeMediaStream.getTracks().forEach((t) => t.stop());
+      this.activeMediaStream = null;
+    }
+  }
+
+  private setPendingCameraFile(file: File): void {
+    const oldUrl = this.pendingCameraPreviewUrl();
+    if (oldUrl) {
+      URL.revokeObjectURL(oldUrl);
+    }
+    this.pendingCameraFile.set(file);
+    this.pendingCameraPreviewUrl.set(URL.createObjectURL(file));
+  }
+
+  private clearPendingCamera(): void {
+    const oldUrl = this.pendingCameraPreviewUrl();
+    if (oldUrl) {
+      URL.revokeObjectURL(oldUrl);
+    }
+    this.pendingCameraFile.set(null);
+    this.pendingCameraPreviewUrl.set(null);
   }
 
   private applySelectedFile(file: File): void {
@@ -727,50 +1113,27 @@ export class StudentFormPage implements OnInit {
     this.previewUrl.set(URL.createObjectURL(file));
   }
 
-  private clearFileSelection(): void {
-    const existingUrl = this.previewUrl();
-    if (existingUrl) {
-      URL.revokeObjectURL(existingUrl);
+  private isAcceptedMarksheetFile(file: File): boolean {
+    const mime = file.type.toLowerCase();
+    if (mime && (mime.startsWith('image/') || ALLOWED_MIME_TYPES.has(mime))) {
+      return true;
     }
-    this.selectedFile.set(null);
-    this.previewUrl.set(null);
+    return ALLOWED_EXTENSION_PATTERN.test(file.name);
   }
 
-  private resizeImageUnderLimit(file: File, limitBytes: number): Promise<File> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = async () => {
-        URL.revokeObjectURL(url);
-        let scale = Math.min(1, 1800 / Math.max(img.width, img.height));
-        for (let attempt = 0; attempt < 6; attempt++) {
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(400, Math.round(img.width * scale));
-          canvas.height = Math.max(400, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            reject(new Error('Canvas unavailable'));
-            return;
-          }
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  private isMobileDevice(): boolean {
+    if (typeof navigator === 'undefined') {
+      return false;
+    }
+    const ua = navigator.userAgent || '';
+    const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    const coarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    return mobileUa || coarsePointer;
+  }
 
-          const quality = Math.max(0.55, 0.88 - attempt * 0.08);
-          const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', quality));
-          if (blob && blob.size <= limitBytes) {
-            const safeBase = file.name.replace(/\.[^.]+$/, '');
-            resolve(new File([blob], `${safeBase}.jpg`, { type: 'image/jpeg' }));
-            return;
-          }
-          scale *= 0.8;
-        }
-        reject(new Error('Could not fit under 2MB'));
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error('Image load failed'));
-      };
-      img.src = url;
-    });
+  private toAsciiDigits(raw: string): string {
+    const gujZero = '૦'.charCodeAt(0);
+    return raw.replace(/[૦-૯]/g, (ch) => String(ch.charCodeAt(0) - gujZero));
   }
 
   submit(): void {
@@ -778,8 +1141,8 @@ export class StudentFormPage implements OnInit {
     this.serverError.set(null);
 
     if (
-      !this.studentName().trim() ||
       !this.studentSurname().trim() ||
+      !this.studentName().trim() ||
       !this.fatherName().trim() ||
       !this.isValidMobile() ||
       !this.address().trim()
@@ -789,8 +1152,17 @@ export class StudentFormPage implements OnInit {
     }
 
     if (this.studentType() === 'SCHOOL') {
-      if (!this.schoolStandard() || !this.isValidPercentage() || !this.isValidPercentile()) {
-        this.serverError.set('કૃપા કરીને શાળાના ધોરણ અને ટકાવારીની સાચી વિગતો ભરો.');
+      if (!this.schoolStandard()) {
+        this.serverError.set('કૃપા કરીને શાળાનું ધોરણ પસંદ કરો.');
+        return;
+      }
+      if (this.isBoardStandard()) {
+        if (!this.isValidPercentile()) {
+          this.serverError.set('કૃપા કરીને ધોરણ ૧૦ અને ૧૨ માટે માન્ય પર્સેન્ટાઈલ દાખલ કરો.');
+          return;
+        }
+      } else if (!this.isValidPercentage()) {
+        this.serverError.set('કૃપા કરીને માન્ય ટકાવારી દાખલ કરો.');
         return;
       }
     } else {
@@ -801,32 +1173,41 @@ export class StudentFormPage implements OnInit {
         (this.collegeCourse() === 'OTHER' && !this.collegeCourseOther().trim()) ||
         !this.isValidCgpa()
       ) {
-        this.serverError.set('કૃપા કરીને કોલેજ ડિગ્રી, કોર્સ અને CGPA ની સાચી વિગતો ભરો.');
+        this.serverError.set('કૃપા કરીને કોલેજ ડિગ્રી, કોર્સ અને સીજીપીએ ની સાચી વિગતો ભરો.');
         return;
       }
     }
 
     const file = this.selectedFile();
     if (!file) {
-      this.serverError.set('મૂળ માર્કશીટનો ફોટો અપલોડ કરવો ફરજિયાત છે.');
+      if (this.pendingCameraFile()) {
+        this.serverError.set('કેમેરાથી પાડેલ ફોટો ફોર્મમાં ઉમેરવા માટે "આ ફોટો વાપરો" બટન પર ક્લિક કરો.');
+      } else {
+        this.serverError.set('મૂળ માર્કશીટનો ફોટો અથવા ફાઈલ અપલોડ કરવી ફરજિયાત છે.');
+      }
       return;
     }
 
     const formData = new FormData();
-    formData.append('studentName', this.studentName().trim());
     formData.append('studentSurname', this.studentSurname().trim());
+    formData.append('studentName', this.studentName().trim());
     formData.append('fatherName', this.fatherName().trim());
     formData.append('fatherMobile', this.normalizedMobile());
     formData.append('address', this.address().trim());
     formData.append('studentType', this.studentType());
-    formData.append('resultYear', String(this.resultYear()));
+    formData.append('resultYear', this.compulsoryYearValue);
+
+    const cleanGrade = this.grade().trim();
+    if (cleanGrade) {
+      formData.append('grade', cleanGrade);
+    }
 
     if (this.studentType() === 'SCHOOL') {
       formData.append('schoolStandard', String(this.schoolStandard()));
-      formData.append('schoolPercentage', String(this.schoolPercentage()).trim());
-      const pctile = String(this.schoolPercentile() ?? '').trim();
-      if (pctile !== '') {
-        formData.append('schoolPercentile', pctile);
+      if (this.isBoardStandard()) {
+        formData.append('schoolPercentile', this.toAsciiDigits(String(this.schoolPercentile())).trim());
+      } else {
+        formData.append('schoolPercentage', this.toAsciiDigits(String(this.schoolPercentage())).trim());
       }
     } else {
       formData.append('collegeDegree', this.collegeDegree());
@@ -837,7 +1218,7 @@ export class StudentFormPage implements OnInit {
       if (this.collegeCourse() === 'OTHER') {
         formData.append('collegeCourseOther', this.collegeCourseOther().trim());
       }
-      formData.append('collegeCgpa', String(this.collegeCgpa()).trim());
+      formData.append('collegeCgpa', this.toAsciiDigits(String(this.collegeCgpa())).trim());
     }
 
     formData.append('marksheet', file, file.name);
@@ -862,8 +1243,8 @@ export class StudentFormPage implements OnInit {
   }
 
   resetForAnother(): void {
-    this.studentName.set('');
     this.studentSurname.set('');
+    this.studentName.set('');
     this.fatherName.set('');
     this.fatherMobile.set('');
     this.address.set('');
@@ -876,9 +1257,10 @@ export class StudentFormPage implements OnInit {
     this.collegeCourse.set('');
     this.collegeCourseOther.set('');
     this.collegeCgpa.set('');
-    this.resultYear.set(2026);
+    this.grade.set('');
+    this.stopMediaStream();
+    this.clearPendingCamera();
     this.clearFileSelection();
-    this.oversizedImageFile.set(null);
     this.fileError.set(null);
     this.serverError.set(null);
     this.submittedAttempted.set(false);
@@ -887,8 +1269,8 @@ export class StudentFormPage implements OnInit {
 
   formatSize(bytes: number): string {
     if (bytes < 1024 * 1024) {
-      return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${toGujaratiDigits((bytes / 1024).toFixed(1))} કેબી`;
     }
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${toGujaratiDigits((bytes / (1024 * 1024)).toFixed(2))} એમબી`;
   }
 }

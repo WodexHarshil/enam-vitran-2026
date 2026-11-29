@@ -43,25 +43,26 @@ public class ExcelExportService {
     private static final String[] HEADERS = {
         "ક્રમ",
         "રજીસ્ટ્રેશન નં.",
+        "વિદ્યાર્થીની અટક",
         "વિદ્યાર્થીનું નામ",
-        "અટક",
         "પિતાનું નામ",
         "પિતાનો મોબાઈલ નંબર",
-        "સરનામું",
+        "હાલનું સંપૂર્ણ સરનામું",
         "વિભાગ",
         "ધોરણ",
         "ટકાવારી (%)",
         "પર્સેન્ટાઈલ",
         "ડિગ્રી",
         "કોર્સ",
-        "સીજીપીએ (CGPA)",
-        "પરિણામ વર્ષ",
+        "સીજીપીએ",
+        "ગ્રેડ",
+        "પરિણામનું વર્ષ",
         "માર્કશીટ (જુઓ / ડાઉનલોડ)",
-        "સબમિટ તારીખ (IST)"
+        "સબમિટ તારીખ"
     };
 
     private static final int[] COL_WIDTHS = {
-        8, 18, 18, 16, 18, 18, 34, 12, 12, 14, 14, 22, 28, 16, 14, 28, 20
+        8, 18, 16, 18, 18, 18, 36, 12, 12, 14, 14, 22, 28, 14, 14, 16, 28, 20
     };
 
     private final StudentSubmissionRepository repository;
@@ -141,8 +142,8 @@ public class ExcelExportService {
                         sheetWriter.write("<row r=\"" + rowNum + "\">");
                         writeNumberCell(sheetWriter, "A" + rowNum, 4, String.valueOf(totalRows));
                         writeTextCell(sheetWriter, "B" + rowNum, 2, s.getSubmissionCode(), true);
-                        writeTextCell(sheetWriter, "C" + rowNum, 2, s.getStudentName(), true);
-                        writeTextCell(sheetWriter, "D" + rowNum, 2, s.getStudentSurname(), true);
+                        writeTextCell(sheetWriter, "C" + rowNum, 2, s.getStudentSurname(), true);
+                        writeTextCell(sheetWriter, "D" + rowNum, 2, s.getStudentName(), true);
                         writeTextCell(sheetWriter, "E" + rowNum, 2, s.getFatherName(), true);
                         writeTextCell(sheetWriter, "F" + rowNum, 2, s.getFatherMobile(), true);
                         writeTextCell(sheetWriter, "G" + rowNum, 2, s.getAddress(), true);
@@ -166,13 +167,15 @@ public class ExcelExportService {
                             writeOptionalDecimalCell(sheetWriter, "N" + rowNum, s.getCollegeCgpa());
                         }
 
-                        writeNumberCell(sheetWriter, "O" + rowNum, 4, String.valueOf(s.getResultYear()));
-                        writeTextCell(sheetWriter, "P" + rowNum, 3, "માર્કશીટ જુઓ / ડાઉનલોડ કરો", false);
-                        writeTextCell(sheetWriter, "Q" + rowNum, 2, DATE_FMT.format(s.getCreatedAt()), false);
+                        String gradeVal = s.getGrade() != null && !s.getGrade().isBlank() ? s.getGrade().trim() : "-";
+                        writeTextCell(sheetWriter, "O" + rowNum, 2, gradeVal, !"-".equals(gradeVal));
+                        writeTextCell(sheetWriter, "P" + rowNum, 2, s.resolveDisplayResultYear(), false);
+                        writeTextCell(sheetWriter, "Q" + rowNum, 3, "માર્કશીટ જુઓ / ડાઉનલોડ કરો", false);
+                        writeTextCell(sheetWriter, "R" + rowNum, 2, DATE_FMT.format(s.getCreatedAt()), false);
                         sheetWriter.write("</row>");
 
                         String escapedUrl = xmlEscape(marksheetUrl);
-                        linksWriter.write("<hyperlink ref=\"P" + rowNum + "\" r:id=\"" + rId
+                        linksWriter.write("<hyperlink ref=\"Q" + rowNum + "\" r:id=\"" + rId
                                 + "\" tooltip=\"આ વિદ્યાર્થીની માર્કશીટ જોવા અને ડાઉનલોડ કરવા ક્લિક કરો\"/>");
                         relsWriter.write("<Relationship Id=\"" + rId + "\" "
                                 + "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" "
@@ -186,7 +189,7 @@ public class ExcelExportService {
                 }
 
                 sheetWriter.write("</sheetData>");
-                sheetWriter.write("<autoFilter ref=\"A1:Q" + (totalRows + 1) + "\"/>");
+                sheetWriter.write("<autoFilter ref=\"A1:R" + (totalRows + 1) + "\"/>");
                 relsWriter.write("</Relationships>");
             }
 

@@ -19,8 +19,11 @@ public record SubmissionSummaryDto(
         String collegeDegree,
         String collegeCourse,
         BigDecimal collegeCgpa,
+        String grade,
         Integer resultYear,
+        String resultYearLabel,
         String marksheetOriginalFilename,
+        String marksheetContentType,
         Long marksheetSizeBytes,
         String marksheetToken,
         Instant createdAt
@@ -41,8 +44,11 @@ public record SubmissionSummaryDto(
                 s.resolveDisplayDegree(),
                 s.resolveDisplayCourse(),
                 s.getCollegeCgpa(),
+                s.getGrade(),
                 s.getResultYear(),
+                s.resolveDisplayResultYear(),
                 s.getMarksheetOriginalFilename(),
+                s.getMarksheetContentType(),
                 s.getMarksheetSizeBytes(),
                 s.getMarksheetToken(),
                 s.getCreatedAt()

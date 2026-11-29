@@ -52,7 +52,7 @@ public class S3SigV4StorageService {
         String authorization = signRequest("PUT", uri, s3, payloadHash, amzDate, dateStamp);
 
         HttpRequest request = HttpRequest.newBuilder(uri)
-                .timeout(Duration.ofSeconds(45))
+                .timeout(Duration.ofSeconds(90))
                 .header("x-amz-content-sha256", payloadHash)
                 .header("x-amz-date", amzDate)
                 .header("Content-Type", contentType)
@@ -81,7 +81,7 @@ public class S3SigV4StorageService {
         String authorization = signRequest("GET", uri, s3, EMPTY_SHA256, amzDate, dateStamp);
 
         HttpRequest request = HttpRequest.newBuilder(uri)
-                .timeout(Duration.ofSeconds(45))
+                .timeout(Duration.ofSeconds(90))
                 .header("x-amz-content-sha256", EMPTY_SHA256)
                 .header("x-amz-date", amzDate)
                 .header("Authorization", authorization)

@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { ApiService, AdminFilterQuery } from '../../services/api.service';
 import {
@@ -37,7 +38,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
               એડમિન પોર્ટલ લોગિન
             </h1>
             <p class="mt-1 text-xs text-slate-300">
-              સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬ વ્યવસ્થાપન પેનલ
+              શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬ વ્યવસ્થાપન પેનલ
             </p>
           </div>
 
@@ -104,7 +105,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                 વિદ્યાર્થી અરજીઓ અને માર્કશીટ વ્યવસ્થાપન
               </h1>
               <p class="mt-1 text-xs text-slate-300 sm:text-sm">
-                ૧૦,૦૦૦+ અરજીઓ માટે ઝડપી ફિલ્ટર, મેરિટ ક્રમ અને એક-ક્લિક Excel / ZIP ડાઉનલોડ સુવિધા
+                ૧૦,૦૦૦+ અરજીઓ માટે ઝડપી ફિલ્ટર, મેરિટ ક્રમ અને એક-ક્લિક એક્સેલ / ઝિપ ડાઉનલોડ સુવિધા
               </p>
             </div>
 
@@ -119,7 +120,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                   <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
                   <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
                 </svg>
-                {{ exportingExcel() ? 'તૈયાર થઈ રહ્યું છે...' : 'સંપૂર્ણ Excel શીટ ડાઉનલોડ કરો' }}
+                {{ exportingExcel() ? 'તૈયાર થઈ રહ્યું છે...' : 'સંપૂર્ણ એક્સેલ શીટ ડાઉનલોડ કરો' }}
               </button>
 
               <button
@@ -131,7 +132,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                 <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                   <path d="M2 4.75A.75.75 0 012.75 4h14.5a.75.75 0 01.75.75v2.5a.75.75 0 01-.75.75H2.75A.75.75 0 012 7.25v-2.5zm0 5.5A.75.75 0 012.75 9.5h14.5a.75.75 0 01.75.75v5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-5z" />
                 </svg>
-                {{ exportingZip() ? 'ZIP તૈયાર થઈ રહ્યું છે...' : 'તમામ માર્કશીટ ZIP ડાઉનલોડ કરો' }}
+                {{ exportingZip() ? 'ઝિપ તૈયાર થઈ રહ્યું છે...' : 'તમામ માર્કશીટ ઝિપ ડાઉનલોડ કરો' }}
               </button>
 
               <button
@@ -169,19 +170,19 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                   <h2 class="text-base font-bold text-slate-900">ફોર્મ રજીસ્ટ્રેશન નિયંત્રણ</h2>
                   @if (registrationsOpen()) {
                     <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
-                      હાલમાં ચાલુ છે (OPEN)
+                      હાલમાં ચાલુ છે
                     </span>
                   } @else {
                     <span class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-extrabold text-red-800">
-                      હાલમાં બંધ છે (CLOSED)
+                      હાલમાં બંધ છે
                     </span>
                   }
                 </div>
                 <p class="mt-1 text-xs text-slate-600">
                   @if (registrationsOpen()) {
-                    હાલમાં વિદ્યાર્થીઓ મુખ્ય પૃષ્ઠની લિંક અને QR કોડ દ્વારા ફોર્મ ભરી શકે છે.
+                    હાલમાં વિદ્યાર્થીઓ મુખ્ય પૃષ્ઠની લિંક અને ક્યુઆર કોડ દ્વારા ફોર્મ ભરી શકે છે.
                   } @else {
-                    ફોર્મ નોંધણી બંધ છે — મુખ્ય પૃષ્ઠની લિંક અને QR કોડ સ્કેન બંને પર "રજીસ્ટ્રેશન બંધ છે" દેખાશે.
+                    ફોર્મ નોંધણી બંધ છે — મુખ્ય પૃષ્ઠની લિંક અને ક્યુઆર કોડ સ્કેન બંને પર "રજીસ્ટ્રેશન બંધ છે" દેખાશે.
                   }
                 </p>
               </div>
@@ -214,7 +215,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
               <p class="mt-1 text-3xl font-extrabold text-slate-900">
                 {{ stats()?.totalSubmissions ?? 0 }}
               </p>
-              <p class="mt-1 text-xs text-slate-500">દરેક રેકોર્ડ માટે મોબાઈલ ફોલ્ડર અને Excel લિંક</p>
+              <p class="mt-1 text-xs text-slate-500">દરેક રેકોર્ડ માટે રજીસ્ટ્રેશન નંબર ફોલ્ડર અને એક્સેલ લિંક</p>
             </div>
 
             <div class="rounded-2xl border border-amber-200/80 bg-white p-5 shadow-sm">
@@ -230,7 +231,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
               <p class="mt-1 text-3xl font-extrabold text-indigo-800">
                 {{ stats()?.collegeSubmissions ?? 0 }}
               </p>
-              <p class="mt-1 text-xs text-slate-500">ડિગ્રી, કોર્સ અને CGPA મુજબ ક્રમ</p>
+              <p class="mt-1 text-xs text-slate-500">ડિગ્રી, કોર્સ અને સીજીપીએ મુજબ ક્રમ</p>
             </div>
           </div>
 
@@ -282,7 +283,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                     [disabled]="exportingExcel()"
                     class="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
                   >
-                    ફિલ્ટર કરેલ Excel ડાઉનલોડ કરો
+                    ફિલ્ટર કરેલ એક્સેલ ડાઉનલોડ કરો
                   </button>
                   <button
                     type="button"
@@ -380,8 +381,8 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                     class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
                   >
                     <option [ngValue]="null">બધા વર્ષ</option>
-                    @for (yr of years; track yr) {
-                      <option [ngValue]="yr">{{ yr }}</option>
+                    @for (yr of yearOptions(); track yr.value) {
+                      <option [ngValue]="yr.value">{{ yr.label }}</option>
                     }
                   </select>
                 </div>
@@ -397,21 +398,21 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                     <option value="createdAt:asc">જૂની અરજી પ્રથમ</option>
                     <option value="percentage:desc">ટકાવારી: વધુ થી ઓછા</option>
                     <option value="percentile:desc">પર્સેન્ટાઈલ: વધુ થી ઓછા</option>
-                    <option value="cgpa:desc">CGPA: વધુ થી ઓછા</option>
+                    <option value="cgpa:desc">સીજીપીએ: વધુ થી ઓછા</option>
                   </select>
                 </div>
               }
 
               @if (activeCategory() === 'COLLEGE') {
                 <div>
-                  <label class="mb-1 block text-xs font-semibold text-slate-600">CGPA મુજબ ક્રમ</label>
+                  <label class="mb-1 block text-xs font-semibold text-slate-600">સીજીપીએ મુજબ ક્રમ</label>
                   <select
                     [ngModel]="sortPreset()"
                     (ngModelChange)="onSortPresetChange($event)"
                     class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
                   >
-                    <option value="cgpa:desc">CGPA: સૌથી વધુ થી ઓછા</option>
-                    <option value="cgpa:asc">CGPA: ઓછા થી સૌથી વધુ</option>
+                    <option value="cgpa:desc">સીજીપીએ: સૌથી વધુ થી ઓછા</option>
+                    <option value="cgpa:asc">સીજીપીએ: ઓછા થી સૌથી વધુ</option>
                     <option value="createdAt:desc">નવીનતમ અરજી પ્રથમ</option>
                   </select>
                 </div>
@@ -424,8 +425,8 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                     class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
                   >
                     <option [ngValue]="null">બધા વર્ષ</option>
-                    @for (yr of years; track yr) {
-                      <option [ngValue]="yr">{{ yr }}</option>
+                    @for (yr of yearOptions(); track yr.value) {
+                      <option [ngValue]="yr.value">{{ yr.label }}</option>
                     }
                   </select>
                 </div>
@@ -486,7 +487,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                           {{ item.submissionCode }}
                         </td>
                         <td class="px-4 py-3.5">
-                          <p class="font-bold text-slate-900">{{ item.studentName }} {{ item.studentSurname }}</p>
+                          <p class="font-bold text-slate-900">{{ item.studentSurname }} {{ item.studentName }}</p>
                           <p class="text-xs text-slate-500">પિતા: {{ item.fatherName }}</p>
                         </td>
                         <td class="max-w-xs px-4 py-3.5">
@@ -510,16 +511,24 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                         </td>
                         <td class="whitespace-nowrap px-4 py-3.5 text-xs">
                           @if (item.studentType === 'SCHOOL') {
-                            <p class="font-extrabold text-emerald-700">{{ item.schoolPercentage }}%</p>
+                            @if (item.schoolPercentage !== null) {
+                              <p class="font-extrabold text-emerald-700">{{ item.schoolPercentage }}%</p>
+                            }
                             @if (item.schoolPercentile !== null) {
-                              <p class="text-slate-500">PR: {{ item.schoolPercentile }}</p>
+                              <p class="font-extrabold text-emerald-700">પર્સેન્ટાઈલ: {{ item.schoolPercentile }}</p>
+                            }
+                            @if (item.grade) {
+                              <p class="text-slate-600">ગ્રેડ: {{ item.grade }}</p>
                             }
                           } @else {
-                            <p class="font-extrabold text-indigo-700">CGPA: {{ item.collegeCgpa }}</p>
+                            <p class="font-extrabold text-indigo-700">સીજીપીએ: {{ item.collegeCgpa }}</p>
+                            @if (item.grade) {
+                              <p class="text-slate-600">ગ્રેડ: {{ item.grade }}</p>
+                            }
                           }
                         </td>
                         <td class="whitespace-nowrap px-4 py-3.5 text-xs font-semibold text-slate-700">
-                          {{ item.resultYear }}
+                          {{ formatResultYear(item) }}
                         </td>
                         <td class="whitespace-nowrap px-4 py-3.5 text-right">
                           <button
@@ -544,7 +553,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                       <div>
                         <span class="font-mono text-[11px] font-bold text-slate-500">{{ item.submissionCode }}</span>
                         <h3 class="text-base font-bold text-slate-900">
-                          {{ item.studentName }} {{ item.studentSurname }}
+                          {{ item.studentSurname }} {{ item.studentName }}
                         </h3>
                         <p class="text-xs text-slate-600">પિતા: {{ item.fatherName }} • {{ item.fatherMobile }}</p>
                       </div>
@@ -558,16 +567,27 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                     <div class="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
                       @if (item.studentType === 'SCHOOL') {
                         <p>
-                          <strong>ધોરણ {{ item.schoolStandard }}</strong> • ટકાવારી: <strong>{{ item.schoolPercentage }}%</strong>
+                          <strong>ધોરણ {{ item.schoolStandard }}</strong>
+                          @if (item.schoolPercentage !== null) {
+                            • ટકાવારી: <strong>{{ item.schoolPercentage }}%</strong>
+                          }
                           @if (item.schoolPercentile !== null) {
                             • પર્સેન્ટાઈલ: <strong>{{ item.schoolPercentile }}</strong>
+                          }
+                          @if (item.grade) {
+                            • ગ્રેડ: <strong>{{ item.grade }}</strong>
                           }
                         </p>
                       } @else {
                         <p><strong>{{ item.collegeDegree }}</strong> — {{ item.collegeCourse }}</p>
-                        <p class="mt-0.5">CGPA: <strong>{{ item.collegeCgpa }}</strong></p>
+                        <p class="mt-0.5">
+                          સીજીપીએ: <strong>{{ item.collegeCgpa }}</strong>
+                          @if (item.grade) {
+                            • ગ્રેડ: <strong>{{ item.grade }}</strong>
+                          }
+                        </p>
                       }
-                      <p class="mt-1 text-slate-500">વર્ષ: {{ item.resultYear }} • {{ item.address }}</p>
+                      <p class="mt-1 text-slate-500">વર્ષ: {{ formatResultYear(item) }} • {{ item.address }}</p>
                     </div>
 
                     <div class="flex justify-end">
@@ -625,7 +645,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
             <div class="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-900 px-5 py-4 text-white">
               <div>
                 <h3 class="text-base font-bold text-amber-300">
-                  {{ target.studentName }} {{ target.studentSurname }} ({{ target.submissionCode }})
+                  {{ target.studentSurname }} {{ target.studentName }} ({{ target.submissionCode }})
                 </h3>
                 <p class="text-xs text-slate-300">
                   મોબાઈલ: {{ target.fatherMobile }} • {{ target.marksheetOriginalFilename }}
@@ -646,6 +666,12 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                   <div class="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-amber-300 border-t-amber-600"></div>
                   <p class="mt-3 text-xs text-slate-600">માર્કશીટ લોડ થઈ રહી છે...</p>
                 </div>
+              } @else if (previewIsPdf() && previewSafePdfUrl()) {
+                <iframe
+                  [src]="previewSafePdfUrl()!"
+                  title="માર્કશીટ પીડીએફ પૂર્વદર્શન"
+                  class="h-[65vh] w-full rounded-xl border border-slate-200 bg-white"
+                ></iframe>
               } @else if (previewImageObjectUrl()) {
                 <img
                   [src]="previewImageObjectUrl()"
@@ -653,7 +679,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                   class="mx-auto max-h-[65vh] rounded-xl object-contain shadow"
                 />
               } @else {
-                <p class="py-10 text-sm text-red-600">માર્કશીટ ઈમેજ લોડ થઈ શકી નથી.</p>
+                <p class="py-10 text-sm text-red-600">માર્કશીટ ફાઈલ લોડ થઈ શકી નથી.</p>
               }
             </div>
 
@@ -683,6 +709,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
 })
 export class AdminPage implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly sanitizer = inject(DomSanitizer);
   protected readonly Math = Math;
 
   readonly standards = SCHOOL_STANDARDS;
@@ -724,8 +751,25 @@ export class AdminPage implements OnInit, OnDestroy {
   readonly previewTarget = signal<SubmissionSummary | null>(null);
   readonly loadingPreviewImage = signal(false);
   readonly previewImageObjectUrl = signal<string | null>(null);
+  readonly previewIsPdf = signal(false);
+  readonly previewSafePdfUrl = signal<SafeResourceUrl | null>(null);
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  readonly yearOptions = computed(() => {
+    const map = new Map<number, string>();
+    for (const yr of this.years) {
+      map.set(yr.value, yr.label);
+    }
+    for (const yr of this.stats()?.availableYears ?? []) {
+      if (!map.has(yr)) {
+        map.set(yr, yr === 2026 ? '૨૦૨૫-૨૦૨૬' : String(yr));
+      }
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([value, label]) => ({ value, label }));
+  });
 
   readonly mergedDegrees = computed(() => {
     const catalog = DEGREE_OPTIONS.filter((d) => d.value !== 'OTHER').map((d) => d.value);
@@ -1025,7 +1069,16 @@ export class AdminPage implements OnInit, OnDestroy {
     this.api.fetchAdminMarksheetBlob(tok, item.id).subscribe({
       next: (blob) => {
         this.loadingPreviewImage.set(false);
-        this.previewImageObjectUrl.set(URL.createObjectURL(blob));
+        const objectUrl = URL.createObjectURL(blob);
+        this.previewImageObjectUrl.set(objectUrl);
+        const isPdf =
+          blob.type === 'application/pdf' ||
+          item.marksheetContentType === 'application/pdf' ||
+          /\.pdf$/i.test(item.marksheetOriginalFilename);
+        this.previewIsPdf.set(isPdf);
+        this.previewSafePdfUrl.set(
+          isPdf ? this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl) : null
+        );
       },
       error: (err) => {
         this.loadingPreviewImage.set(false);
@@ -1046,10 +1099,17 @@ export class AdminPage implements OnInit, OnDestroy {
     }
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${item.submissionCode}_${item.fatherMobile}_${item.marksheetOriginalFilename}`;
+    a.download = `${item.submissionCode}_${item.marksheetOriginalFilename}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
+  }
+
+  formatResultYear(item: SubmissionSummary): string {
+    if (item.resultYearLabel) {
+      return item.resultYearLabel === '2025-2026' ? '૨૦૨૫-૨૦૨૬' : item.resultYearLabel;
+    }
+    return item.resultYear === 2026 ? '૨૦૨૫-૨૦૨૬' : String(item.resultYear);
   }
 
   private revokePreviewUrl(): void {
@@ -1058,6 +1118,8 @@ export class AdminPage implements OnInit, OnDestroy {
       URL.revokeObjectURL(existing);
       this.previewImageObjectUrl.set(null);
     }
+    this.previewIsPdf.set(false);
+    this.previewSafePdfUrl.set(null);
   }
 
   private handleAuthError(err: { status?: number; error?: { error?: string } }): void {

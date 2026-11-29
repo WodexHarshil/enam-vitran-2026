@@ -16,7 +16,7 @@ public class AppProperties {
     private Cors cors = new Cors();
     private Storage storage = new Storage();
     private String frontendUrl = "http://localhost:4200";
-    private long maxMarksheetSizeBytes = 2L * 1024L * 1024L;
+    private long maxMarksheetSizeBytes = 0L;
 
     @Getter
     @Setter

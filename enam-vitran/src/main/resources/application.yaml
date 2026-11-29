@@ -8,8 +8,8 @@ spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: 3MB
-      max-request-size: 4MB
+      max-file-size: 50MB
+      max-request-size: 55MB
 
 server:
   port: ${PORT:8080}
@@ -23,7 +23,11 @@ server:
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:4200}
-  max-marksheet-size-bytes: 2097152
+  max-marksheet-size-bytes: 0
+  heartbeat:
+    enabled: true
+    interval-ms: 240000
+    initial-delay-ms: 240000
   admin:
     password: ${ADMIN_PASSWORD:Sathwara_Samaj@EnamVitran#2026}
     token-secret: ${ADMIN_TOKEN_SECRET:SathwaraSamajEnamVitran2026SecretKeyForStatelessHmacSigning!}

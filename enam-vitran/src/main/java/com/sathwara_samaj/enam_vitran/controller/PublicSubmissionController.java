@@ -9,6 +9,7 @@ import com.sathwara_samaj.enam_vitran.service.SubmissionService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -57,7 +58,8 @@ public class PublicSubmissionController {
             @RequestParam(value = "collegeCourse", required = false) String collegeCourse,
             @RequestParam(value = "collegeCourseOther", required = false) String collegeCourseOther,
             @RequestParam(value = "collegeCgpa", required = false) BigDecimal collegeCgpa,
-            @RequestParam("resultYear") Integer resultYear,
+            @RequestParam(value = "grade", required = false) String grade,
+            @RequestParam(value = "resultYear", required = false) String resultYear,
             @RequestPart("marksheet") MultipartFile marksheet
     ) {
         SubmissionResponse created = submissionService.createSubmission(
@@ -75,6 +77,7 @@ public class PublicSubmissionController {
                 collegeCourse,
                 collegeCourseOther,
                 collegeCgpa,
+                grade,
                 resultYear,
                 marksheet
         );
@@ -130,11 +133,27 @@ public class PublicSubmissionController {
     }
 
     private String extensionFromContentType(String contentType) {
-        if ("image/png".equalsIgnoreCase(contentType)) {
+        if (contentType == null) {
+            return "jpg";
+        }
+        String lower = contentType.toLowerCase(Locale.ROOT);
+        if ("application/pdf".equals(lower)) {
+            return "pdf";
+        }
+        if ("image/png".equals(lower)) {
             return "png";
         }
-        if ("image/webp".equalsIgnoreCase(contentType)) {
+        if ("image/webp".equals(lower)) {
             return "webp";
+        }
+        if ("image/gif".equals(lower)) {
+            return "gif";
+        }
+        if ("image/bmp".equals(lower)) {
+            return "bmp";
+        }
+        if ("image/heic".equals(lower) || "image/heif".equals(lower)) {
+            return "heic";
         }
         return "jpg";
     }

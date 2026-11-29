@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { MarksheetPublicView } from '../../models/submission.model';
@@ -15,7 +16,7 @@ import { MarksheetPublicView } from '../../models/submission.model';
           ← મુખ્ય પૃષ્ઠ
         </a>
         <span class="rounded-full bg-slate-900 px-3.5 py-1 text-xs font-semibold text-amber-300">
-          સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬ • માર્કશીટ દસ્તાવેજ
+          શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬ • માર્કશીટ દસ્તાવેજ
         </span>
       </div>
 
@@ -28,7 +29,7 @@ import { MarksheetPublicView } from '../../models/submission.model';
         <div class="rounded-3xl border border-red-200 bg-white p-10 text-center shadow-sm">
           <p class="text-lg font-bold text-red-700">{{ errorMsg() }}</p>
           <p class="mt-2 text-sm text-slate-600">
-            કૃપા કરીને Excel શીટમાં આપેલ સાચી લિંક પરથી ફરી ખોલો.
+            કૃપા કરીને એક્સેલ શીટમાં આપેલ સાચી લિંક પરથી ફરી ખોલો.
           </p>
         </div>
       } @else if (record(); as rec) {
@@ -40,19 +41,25 @@ import { MarksheetPublicView } from '../../models/submission.model';
                 {{ rec.submissionCode }}
               </span>
               <h1 class="mt-2 font-serif-gu text-2xl font-bold text-white">
-                {{ rec.studentName }} {{ rec.studentSurname }}
+                {{ rec.studentSurname }} {{ rec.studentName }}
               </h1>
               <p class="mt-1 text-xs text-slate-300">
-                પિતા: {{ rec.fatherName }} • મોબાઈલ: {{ rec.fatherMobile }} • પરિણામ વર્ષ: {{ rec.resultYear }}
+                પિતા: {{ rec.fatherName }} • મોબાઈલ: {{ rec.fatherMobile }} • પરિણામ વર્ષ: {{ displayResultYear() }}
               </p>
               <p class="mt-1 text-xs font-semibold text-amber-200">
                 @if (rec.studentType === 'SCHOOL') {
-                  શાળા વિભાગ • ધોરણ {{ rec.schoolStandard }} • ટકાવારી: {{ rec.schoolPercentage }}%
+                  શાળા વિભાગ • ધોરણ {{ rec.schoolStandard }}
+                  @if (rec.schoolPercentage !== null) {
+                    • ટકાવારી: {{ rec.schoolPercentage }}%
+                  }
                   @if (rec.schoolPercentile !== null) {
                     • પર્સેન્ટાઈલ: {{ rec.schoolPercentile }}
                   }
                 } @else {
-                  કોલેજ વિભાગ • {{ rec.collegeDegree }} ({{ rec.collegeCourse }}) • CGPA: {{ rec.collegeCgpa }}
+                  કોલેજ વિભાગ • {{ rec.collegeDegree }} ({{ rec.collegeCourse }}) • સીજીપીએ: {{ rec.collegeCgpa }}
+                }
+                @if (rec.grade) {
+                  • ગ્રેડ: {{ rec.grade }}
                 }
               </p>
             </div>
@@ -76,38 +83,48 @@ import { MarksheetPublicView } from '../../models/submission.model';
               <span class="text-xs font-medium text-slate-600">
                 ફાઈલ: {{ rec.marksheetOriginalFilename }}
               </span>
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  (click)="zoomOut()"
-                  class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  − ઝૂમ આઉટ
-                </button>
-                <button
-                  type="button"
-                  (click)="resetZoom()"
-                  class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  {{ zoomPercent() }}%
-                </button>
-                <button
-                  type="button"
-                  (click)="zoomIn()"
-                  class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  + ઝૂમ ઈન
-                </button>
-              </div>
+              @if (!isPdf()) {
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    (click)="zoomOut()"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    − ઝૂમ આઉટ
+                  </button>
+                  <button
+                    type="button"
+                    (click)="resetZoom()"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {{ zoomPercent() }}%
+                  </button>
+                  <button
+                    type="button"
+                    (click)="zoomIn()"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    + ઝૂમ ઈન
+                  </button>
+                </div>
+              }
             </div>
 
             <div class="max-h-[75vh] overflow-auto rounded-2xl border border-slate-200 bg-white p-3 text-center">
-              <img
-                [src]="previewImageUrl()"
-                [alt]="rec.studentName + ' ની માર્કશીટ'"
-                [style.width.%]="zoomPercent()"
-                class="mx-auto inline-block max-w-none rounded-lg object-contain transition-all"
-              />
+              @if (isPdf()) {
+                <iframe
+                  [src]="safePdfUrl()"
+                  title="માર્કશીટ પીડીએફ"
+                  class="h-[70vh] w-full rounded-xl border border-slate-200"
+                ></iframe>
+              } @else {
+                <img
+                  [src]="previewImageUrl()"
+                  [alt]="rec.studentName + ' ની માર્કશીટ'"
+                  [style.width.%]="zoomPercent()"
+                  class="mx-auto inline-block max-w-none rounded-lg object-contain transition-all"
+                />
+              }
             </div>
           </div>
         </div>
@@ -118,6 +135,7 @@ import { MarksheetPublicView } from '../../models/submission.model';
 export class MarksheetViewerPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ApiService);
+  private readonly sanitizer = inject(DomSanitizer);
 
   readonly loading = signal(true);
   readonly errorMsg = signal<string | null>(null);
@@ -127,10 +145,27 @@ export class MarksheetViewerPage implements OnInit {
   private recordId = 0;
   private token = '';
 
+  readonly isPdf = computed(() => this.record()?.marksheetContentType === 'application/pdf');
+
+  readonly displayResultYear = computed(() => {
+    const rec = this.record();
+    if (!rec) {
+      return '';
+    }
+    if (rec.resultYearLabel) {
+      return rec.resultYearLabel === '2025-2026' ? '૨૦૨૫-૨૦૨૬' : rec.resultYearLabel;
+    }
+    return rec.resultYear === 2026 ? '૨૦૨૫-૨૦૨૬' : String(rec.resultYear);
+  });
+
   readonly previewImageUrl = computed(() => {
     const rec = this.record();
     return rec ? this.api.getPublicMarksheetImageUrl(rec.id, this.token, false) : '';
   });
+
+  readonly safePdfUrl = computed(() =>
+    this.sanitizer.bypassSecurityTrustResourceUrl(this.previewImageUrl())
+  );
 
   readonly downloadImageUrl = computed(() => {
     const rec = this.record();

@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Streams all uploaded marksheets into a single ZIP file with minimal memory overhead.
- * Creates one folder per marksheet named after the submitted mobile number.
+ * Creates one folder per marksheet named after the student's registration number (submissionCode).
  */
 @Slf4j
 @Service
@@ -39,7 +39,7 @@ public class ZipExportService {
 
     @Transactional(readOnly = true)
     public void writeAllMarksheetsZip(OutputStream outputStream) throws IOException {
-        Map<String, Integer> mobileFolderCounts = new HashMap<>();
+        Map<String, Integer> registrationFolderCounts = new HashMap<>();
         byte[] buffer = new byte[32768];
         long totalExported = 0;
 
@@ -57,8 +57,8 @@ public class ZipExportService {
 
                 for (StudentSubmission s : content) {
                     totalExported++;
-                    String baseFolder = sanitizeMobileFolder(s.getFatherMobile());
-                    int occurrence = mobileFolderCounts.merge(baseFolder, 1, Integer::sum);
+                    String baseFolder = sanitizeRegistrationFolder(s.getSubmissionCode(), s.getId());
+                    int occurrence = registrationFolderCounts.merge(baseFolder, 1, Integer::sum);
                     String folderName = occurrence == 1 ? baseFolder : baseFolder + "_" + occurrence;
 
                     zos.putNextEntry(new ZipEntry(folderName + "/"));
@@ -100,12 +100,12 @@ public class ZipExportService {
         }
     }
 
-    private String sanitizeMobileFolder(String mobile) {
-        if (mobile == null || mobile.isBlank()) {
-            return "unknown";
+    private String sanitizeRegistrationFolder(String submissionCode, Long id) {
+        if (submissionCode == null || submissionCode.isBlank()) {
+            return id != null ? "submission_" + id : "unknown";
         }
-        String digits = mobile.replaceAll("[^0-9]", "");
-        return digits.isEmpty() ? "unknown" : digits;
+        String cleaned = submissionCode.trim().replaceAll("[^A-Za-z0-9_-]", "_");
+        return cleaned.isEmpty() ? (id != null ? "submission_" + id : "unknown") : cleaned;
     }
 
     private String sanitizeAscii(String s) {
@@ -120,18 +120,32 @@ public class ZipExportService {
     }
 
     private String resolveExtension(String contentType, String originalFilename) {
+        if ("application/pdf".equalsIgnoreCase(contentType)) {
+            return "pdf";
+        }
         if ("image/png".equalsIgnoreCase(contentType)) {
             return "png";
         }
         if ("image/webp".equalsIgnoreCase(contentType)) {
             return "webp";
         }
+        if ("image/gif".equalsIgnoreCase(contentType)) {
+            return "gif";
+        }
+        if ("image/bmp".equalsIgnoreCase(contentType)) {
+            return "bmp";
+        }
+        if ("image/heic".equalsIgnoreCase(contentType) || "image/heif".equalsIgnoreCase(contentType)) {
+            return "heic";
+        }
         if ("image/jpeg".equalsIgnoreCase(contentType)) {
             return "jpg";
         }
         if (originalFilename != null && originalFilename.contains(".")) {
             String ext = originalFilename.substring(originalFilename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-            if (ext.equals("jpg") || ext.equals("jpeg") || ext.equals("png") || ext.equals("webp")) {
+            if (ext.equals("jpg") || ext.equals("jpeg") || ext.equals("png")
+                    || ext.equals("webp") || ext.equals("pdf") || ext.equals("gif")
+                    || ext.equals("bmp") || ext.equals("heic") || ext.equals("heif")) {
                 return ext;
             }
         }

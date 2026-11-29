@@ -38,7 +38,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, String>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-                .body(Map.of("error", "માર્કશીટ ફાઈલનું કદ 2 MB થી વધુ ન હોવું જોઈએ."));
+                .body(Map.of("error", "અપલોડ કરેલ માર્કશીટ ફાઈલનું કદ ખૂબ મોટું છે. કૃપા કરીને અન્ય ફાઈલ અપલોડ કરો."));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

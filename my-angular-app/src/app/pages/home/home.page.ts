@@ -21,18 +21,18 @@ import { ApiService } from '../../services/api.service';
           <div class="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-4 py-1.5 text-xs font-semibold text-amber-200 backdrop-blur sm:text-sm">
             <span>॥ ૐ નમઃ શિવાય ॥</span>
             <span class="text-amber-400">•</span>
-            <span>સથવારા સમાજ • ગુજરાત</span>
+            <span>સતવારા સમાજ • ગુજરાત</span>
           </div>
 
           <h1 class="mt-5 font-serif-gu text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
-            સથવારા સમાજ
+            સતવારા સમાજ
             <span class="mt-1 block bg-gradient-to-r from-amber-300 via-orange-300 to-yellow-200 bg-clip-text text-transparent">
-              ઇનામ-વિતરણ સમારોહ ૨૦૨૬
+              ઇનામ-વિતરણ સમારોહ ૨૦૨૫-૨૦૨૬
             </span>
           </h1>
 
           <p class="mt-4 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">
-            ભગવાન ભોળાનાથના આશીર્વાદ સાથે, સથવારા સમાજના શાળા અને કોલેજના તેજસ્વી તારલાઓની શૈક્ષણિક સિદ્ધિઓને બિરદાવવા માટેનું સત્તાવાર ડિજિટલ નોંધણી પોર્ટલ. તમારી મૂળ માર્કશીટ અને પરિણામની વિગતો ઓનલાઇન સરળતાથી સબમિટ કરો.
+            ભગવાન સિદ્ધનાથદાદાના આશીર્વાદ સાથે, સતવારા સમાજના શાળા અને કોલેજના તેજસ્વી તારલાઓની શૈક્ષણિક સિદ્ધિઓને બિરદાવવા માટેનું સત્તાવાર ડિજિટલ નોંધણી પોર્ટલ. તમારી મૂળ માર્કશીટ અને પરિણામની વિગતો ઓનલાઇન સરળતાથી સબમિટ કરો.
           </p>
 
           <!-- Action Buttons -->
@@ -103,7 +103,7 @@ import { ApiService } from '../../services/api.service';
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs text-amber-100/90">
               <span class="font-semibold">॥ સત્યમ શિવમ સુંદરમ ॥</span>
-              <span class="text-slate-300">સથવારા સમાજની શૈવ ભક્તિ અને સંસ્કૃતિનું પ્રતિક</span>
+              <span class="text-slate-300">સતવારા સમાજની શૈવ ભક્તિ અને સંસ્કૃતિનું પ્રતિક</span>
             </div>
           </div>
         </div>
@@ -132,7 +132,7 @@ import { ApiService } from '../../services/api.service';
               <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-sm font-extrabold text-amber-800">૧</div>
               <h3 class="mt-3 text-base font-bold text-slate-900">માહિતી ભરો</h3>
               <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                વિદ્યાર્થીનું નામ, અટક, પિતાનું નામ, મોબાઈલ નંબર અને સરનામું દાખલ કરો.
+                વિદ્યાર્થીની અટક, નામ, પિતાનું નામ, મોબાઈલ નંબર અને હાલનું સંપૂર્ણ સરનામું દાખલ કરો.
               </p>
             </div>
 
@@ -140,7 +140,7 @@ import { ApiService } from '../../services/api.service';
               <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-sm font-extrabold text-amber-800">૨</div>
               <h3 class="mt-3 text-base font-bold text-slate-900">પરિણામ અને ફોટો</h3>
               <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                શાળા અથવા કોલેજ પસંદ કરી પરિણામની વિગત અને મૂળ માર્કશીટનો ફોટો (મહત્તમ 2 MB) અપલોડ કરો.
+                શાળા અથવા કોલેજ પસંદ કરી પરિણામની વિગત અને મૂળ માર્કશીટનો ફોટો અપલોડ કરો અથવા કેમેરાથી ફોટો પાડો.
               </p>
             </div>
 
@@ -164,7 +164,7 @@ import { ApiService } from '../../services/api.service';
               <div class="flex-1 min-w-[220px]">
                 <h3 class="text-base font-bold text-slate-900">સીધું જ નોંધણી ફોર્મ ખોલો</h3>
                 <p class="mt-0.5 text-xs text-slate-600">
-                  નવી માર્કશીટ જમા કરાવવા માટે અહીં ક્લિક કરો અથવા બાજુનો QR કોડ સ્કેન કરો.
+                  નવી માર્કશીટ જમા કરાવવા માટે અહીં ક્લિક કરો અથવા બાજુનો ક્યુઆર કોડ સ્કેન કરો.
                 </p>
               </div>
               <a
@@ -202,10 +202,10 @@ import { ApiService } from '../../services/api.service';
             ગુજરાતનો ગૌરવવંતો વારસો
           </span>
           <h2 class="mt-3 font-serif-gu text-2xl font-extrabold text-slate-900 sm:text-4xl">
-            સથવારા સમાજ: ઇતિહાસ, સંસ્કૃતિ અને ગૌરવગાથા
+            સતવારા સમાજ: ઇતિહાસ, સંસ્કૃતિ અને ગૌરવગાથા
           </h2>
           <p class="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-            મહેનત, પ્રામાણિકતા, કલા-કૌશલ્ય અને શૈક્ષણિક જાગૃતિ માટે જાણીતો સથવારા (સતવારા / દલવાડી) સમાજ ગુજરાતની સામાજિક અને સાંસ્કૃતિક ધરોહરનું મહત્વનું અંગ છે.
+            મહેનત, પ્રામાણિકતા, કલા-કૌશલ્ય અને શૈક્ષણિક જાગૃતિ માટે જાણીતો સતવારા (દલવાડી) સમાજ ગુજરાતની સામાજિક અને સાંસ્કૃતિક ધરોહરનું મહત્વનું અંગ છે.
           </p>
         </div>
 
@@ -218,7 +218,7 @@ import { ApiService } from '../../services/api.service';
               <h3 class="font-serif-gu text-xl font-bold text-slate-900">પ્રાચીન ઇતિહાસ અને મૂળ પરંપરા</h3>
             </div>
             <p class="mt-4 text-sm leading-relaxed text-slate-700">
-              પરંપરાગત બારોટ વંશાવળી અને લોકકથાઓ મુજબ સથવારા સમાજનું મૂળ રાજસ્થાનના માઉન્ટ આબુ અને અધરદેવી વિસ્તાર સાથે જોડાયેલું માનવામાં આવે છે. પૌરાણિક માન્યતા અનુસાર ભગવાન શિવ અને માતા પાર્વતીની સેવામાં બાગાયત, પુષ્પવાટિકા અને ધરતીના જતન સાથે સંકળાયેલા ચિત્ર અને વિચિત્રના વંશજો તરીકે સમાજને "દલવાડી" (વિશાળ વાડીઓના રખેવાળ) તરીકે આશીર્વાદ મળ્યા હતા.
+              પરંપરાગત બારોટ વંશાવળી અને લોકકથાઓ મુજબ સતવારા સમાજનું મૂળ રાજસ્થાનના માઉન્ટ આબુ અને અધરદેવી વિસ્તાર સાથે જોડાયેલું માનવામાં આવે છે. પૌરાણિક માન્યતા અનુસાર ભગવાન શિવ અને માતા પાર્વતીની સેવામાં બાગાયત, પુષ્પવાટિકા અને ધરતીના જતન સાથે સંકળાયેલા ચિત્ર અને વિચિત્રના વંશજો તરીકે સમાજને "દલવાડી" (વિશાળ વાડીઓના રખેવાળ) તરીકે આશીર્વાદ મળ્યા હતા.
             </p>
             <p class="mt-3 text-sm leading-relaxed text-slate-700">
               અન્ય ઐતિહાસિક પરંપરા અનુસાર પ્રાચીન ક્ષત્રિય કુળમાંથી સમયની માંગ મુજબ કૃષિ, બાગાયત અને સ્થાયી જીવનશૈલી અપનાવીને સમાજ સદીઓ પહેલા ગુજરાતમાં સ્થાયી થયો.
@@ -232,7 +232,7 @@ import { ApiService } from '../../services/api.service';
               <h3 class="font-serif-gu text-xl font-bold text-slate-900">ગુજરાતમાં વિસ્તાર અને કુળ ઓળખ</h3>
             </div>
             <p class="mt-4 text-sm leading-relaxed text-slate-700">
-              સથવારા સમાજ મુખ્યત્વે <strong>ઉત્તર ગુજરાત</strong> (મહેસાણા, પાટણ, સાબરકાંઠા, અરવલ્લી), <strong>સૌરાષ્ટ્ર</strong> (જામનગર, રાજકોટ, જૂનાગઢ, ભાવનગર, સુરેન્દ્રનગર), <strong>કચ્છ</strong> તેમજ અમદાવાદ અને વડોદરા જેવા શહેરોમાં વિશાળ સંખ્યામાં વસે છે. ઉત્તર ગુજરાતમાં પાટણવાડિયા અને દાંડરિયા જેવા પ્રાદેશિક વિભાગો જાણીતા છે.
+              સતવારા સમાજ મુખ્યત્વે <strong>ઉત્તર ગુજરાત</strong> (મહેસાણા, પાટણ, સાબરકાંઠા, અરવલ્લી), <strong>સૌરાષ્ટ્ર</strong> (જામનગર, રાજકોટ, જૂનાગઢ, ભાવનગર, સુરેન્દ્રનગર), <strong>કચ્છ</strong> તેમજ અમદાવાદ અને વડોદરા જેવા શહેરોમાં વિશાળ સંખ્યામાં વસે છે. ઉત્તર ગુજરાતમાં પાટણવાડિયા અને દાંડરિયા જેવા પ્રાદેશિક વિભાગો જાણીતા છે.
             </p>
             <div class="mt-4 rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
               <span class="font-bold text-slate-900">પ્રચલિત અટકો:</span>
@@ -249,7 +249,7 @@ import { ApiService } from '../../services/api.service';
             <ul class="mt-4 space-y-2.5 text-sm leading-relaxed text-slate-700">
               <li class="flex gap-2">
                 <span class="font-bold text-amber-600">•</span>
-                <span><strong>બાગાયત અને જળ વ્યવસ્થાપન:</strong> સથવારા સમાજ જમીનની પરખ, શાકભાજીની ખેતી, ફૂલવાડી અને સ્થાપત્ય-બાંધકામ કલા માટે સમગ્ર ગુજરાતમાં સુપ્રસિદ્ધ રહ્યો છે.</span>
+                <span><strong>બાગાયત અને જળ વ્યવસ્થાપન:</strong> સતવારા સમાજ જમીનની પરખ, શાકભાજીની ખેતી, ફૂલવાડી અને સ્થાપત્ય-બાંધકામ કલા માટે સમગ્ર ગુજરાતમાં સુપ્રસિદ્ધ રહ્યો છે.</span>
               </li>
               <li class="flex gap-2">
                 <span class="font-bold text-amber-600">•</span>
@@ -269,7 +269,7 @@ import { ApiService } from '../../services/api.service';
               <h3 class="font-serif-gu text-xl font-bold text-slate-900">ગૌરવવંતી સિદ્ધિઓ અને શૈક્ષણિક ઉત્કર્ષ</h3>
             </div>
             <p class="mt-4 text-sm leading-relaxed text-slate-700">
-              આજે સથવારા સમાજ પરંપરાગત વ્યવસાયો સાથે સાથે મેડિકલ (ડોક્ટર), એન્જિનિયરિંગ, સીએ, વ્યાપાર-ઉદ્યોગ, સરકારી ઉચ્ચ અધિકારીઓ અને આધુનિક ટેકનોલોજી ક્ષેત્રે દેશ-વિદેશમાં નામ રોશન કરી રહ્યો છે.
+              આજે સતવારા સમાજ પરંપરાગત વ્યવસાયો સાથે સાથે મેડિકલ (ડોક્ટર), એન્જિનિયરિંગ, સીએ, વ્યાપાર-ઉદ્યોગ, સરકારી ઉચ્ચ અધિકારીઓ અને આધુનિક ટેકનોલોજી ક્ષેત્રે દેશ-વિદેશમાં નામ રોશન કરી રહ્યો છે.
             </p>
             <p class="mt-3 text-sm leading-relaxed text-slate-700">
               અમદાવાદ, રાજકોટ, વડોદરા, જામનગર અને મુંબઈ સહિત વિવિધ શહેરોમાં સમાજના ટ્રસ્ટો દ્વારા <strong>સમાજ ભવનો</strong>, <strong>કન્યા છાત્રાલયો</strong>, મેડિકલ કેમ્પો, શિષ્યવૃત્તિ અને વાર્ષિક <strong>ઇનામ-વિતરણ સમારોહ</strong> દ્વારા નવી પેઢીને સતત પ્રોત્સાહન આપવામાં આવે છે.
@@ -283,7 +283,7 @@ import { ApiService } from '../../services/api.service';
             "એકતા, પ્રગતિ અને સંસ્કૃતિ — શિક્ષણ એ જ સમાજની સાચી શક્તિ"
           </p>
           <p class="mt-2 text-sm text-slate-300">
-            સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬ માં ભાગ લેવા માટે હમણાં જ વિદ્યાર્થીનું ફોર્મ ભરો.
+            શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬ માં ભાગ લેવા માટે હમણાં જ વિદ્યાર્થીનું ફોર્મ ભરો.
           </p>
           <div class="mt-5 flex justify-center">
             @if (registrationsOpen()) {

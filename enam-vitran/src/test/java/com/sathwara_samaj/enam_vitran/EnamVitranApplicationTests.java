@@ -12,6 +12,7 @@ import com.sathwara_samaj.enam_vitran.model.StudentType;
 import com.sathwara_samaj.enam_vitran.repository.AppSettingRepository;
 import com.sathwara_samaj.enam_vitran.repository.StudentSubmissionRepository;
 import com.sathwara_samaj.enam_vitran.security.AdminTokenService;
+import com.sathwara_samaj.enam_vitran.service.DatabaseHeartbeatService;
 import com.sathwara_samaj.enam_vitran.service.ExcelExportService;
 import com.sathwara_samaj.enam_vitran.service.ImageValidationService;
 import com.sathwara_samaj.enam_vitran.service.RegistrationStatusService;
@@ -23,6 +24,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -30,8 +34,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -57,32 +63,60 @@ class EnamVitranApplicationTests {
     }
 
     @Test
-    void imageValidationEnforcesMagicBytesAndMax2Mb() {
+    void marksheetValidationAllowsLargeImagesAndPdfsWhileBlockingInvalidFiles() {
         AppProperties props = new AppProperties();
         ImageValidationService validator = new ImageValidationService(props);
 
-        byte[] jpegHeader = new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
-        MockMultipartFile validJpg = new MockMultipartFile("marksheet", "sheet.jpg", "image/jpeg", jpegHeader);
-        var result = validator.validate(validJpg);
-        assertThat(result.contentType()).isEqualTo("image/jpeg");
-        assertThat(result.extension()).isEqualTo("jpg");
+        byte[] largeJpeg = new byte[3 * 1024 * 1024];
+        largeJpeg[0] = (byte) 0xFF;
+        largeJpeg[1] = (byte) 0xD8;
+        largeJpeg[2] = (byte) 0xFF;
+        MockMultipartFile validLargeJpg = new MockMultipartFile("marksheet", "sheet.jpg", "image/jpeg", largeJpeg);
+        var jpgResult = validator.validate(validLargeJpg);
+        assertThat(jpgResult.contentType()).isEqualTo("image/jpeg");
+        assertThat(jpgResult.extension()).isEqualTo("jpg");
 
-        MockMultipartFile pdfDisguised = new MockMultipartFile(
-                "marksheet", "fake.jpg", "image/jpeg", "%PDF-1.4 fake".getBytes(StandardCharsets.UTF_8));
-        assertThatThrownBy(() -> validator.validate(pdfDisguised))
-                .isInstanceOf(IllegalArgumentException.class);
+        MockMultipartFile validPdf = new MockMultipartFile(
+                "marksheet", "sheet.pdf", "application/pdf", "%PDF-1.4 sample".getBytes(StandardCharsets.UTF_8));
+        var pdfResult = validator.validate(validPdf);
+        assertThat(pdfResult.contentType()).isEqualTo("application/pdf");
+        assertThat(pdfResult.extension()).isEqualTo("pdf");
 
-        byte[] oversized = new byte[2 * 1024 * 1024 + 5];
-        oversized[0] = (byte) 0xFF;
-        oversized[1] = (byte) 0xD8;
-        oversized[2] = (byte) 0xFF;
-        MockMultipartFile tooLarge = new MockMultipartFile("marksheet", "big.jpg", "image/jpeg", oversized);
-        assertThatThrownBy(() -> validator.validate(tooLarge))
+        MockMultipartFile htmlDisguised = new MockMultipartFile(
+                "marksheet", "evil.jpg", "image/jpeg", "<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> validator.validate(htmlDisguised))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void excelExportGeneratesValidXlsxWithPerRecordHyperlinks() throws Exception {
+    void databaseHeartbeatRunsSelect1QueryAndSeedsSettings() throws Exception {
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        Connection conn = Mockito.mock(Connection.class);
+        Statement stmt = Mockito.mock(Statement.class);
+        ResultSet rs = Mockito.mock(ResultSet.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<DataSource> dsProvider = Mockito.mock(ObjectProvider.class);
+        AppSettingRepository settingRepo = Mockito.mock(AppSettingRepository.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<AppSettingRepository> repoProvider = Mockito.mock(ObjectProvider.class);
+
+        Mockito.when(dsProvider.getIfAvailable()).thenReturn(dataSource);
+        Mockito.when(repoProvider.getIfAvailable()).thenReturn(settingRepo);
+        Mockito.when(dataSource.getConnection()).thenReturn(conn);
+        Mockito.when(conn.createStatement()).thenReturn(stmt);
+        Mockito.when(stmt.executeQuery("SELECT 1")).thenReturn(rs);
+        Mockito.when(rs.next()).thenReturn(true);
+
+        DatabaseHeartbeatService heartbeat = new DatabaseHeartbeatService(dsProvider, repoProvider);
+        assertThat(heartbeat.pingDatabase()).isTrue();
+        Mockito.verify(stmt).executeQuery("SELECT 1");
+
+        heartbeat.seedKeepaliveConfig();
+        Mockito.verify(settingRepo, Mockito.atLeast(5)).save(Mockito.any(AppSetting.class));
+    }
+
+    @Test
+    void excelExportGeneratesValidXlsxMatchingNewFormOrderAndColumns() throws Exception {
         StudentSubmission s1 = sampleSubmission(1L, "EV26-AAA11111", "9876543210", StudentType.SCHOOL, "tok-1");
         StudentSubmission s2 = sampleSubmission(2L, "EV26-BBB22222", "9876543211", StudentType.COLLEGE, "tok-2");
 
@@ -105,14 +139,22 @@ class EnamVitranApplicationTests {
                 "xl/worksheets/sheet1.xml",
                 "xl/worksheets/_rels/sheet1.xml.rels"
         );
-        assertThat(entries.get("xl/worksheets/sheet1.xml")).contains("<hyperlinks>");
+        String sheetXml = entries.get("xl/worksheets/sheet1.xml");
+        assertThat(sheetXml)
+                .contains("વિદ્યાર્થીની અટક")
+                .contains("હાલનું સંપૂર્ણ સરનામું")
+                .contains("ગ્રેડ")
+                .contains("2025-2026")
+                .contains("A1:R3")
+                .contains("<hyperlink ref=\"Q2\"")
+                .contains("<hyperlink ref=\"Q3\"");
         assertThat(entries.get("xl/worksheets/_rels/sheet1.xml.rels"))
                 .contains("https://example.vercel.app/marksheet/1?token=tok-1")
                 .contains("https://example.vercel.app/marksheet/2?token=tok-2");
     }
 
     @Test
-    void zipExportCreatesMobileNumberFoldersEvenForDuplicateMobile() throws Exception {
+    void zipExportCreatesRegistrationNumberFolders() throws Exception {
         StudentSubmission s1 = sampleSubmission(1L, "EV26-AAA11111", "9876543210", StudentType.SCHOOL, "tok-1");
         StudentSubmission s2 = sampleSubmission(2L, "EV26-BBB22222", "9876543210", StudentType.COLLEGE, "tok-2");
 
@@ -130,12 +172,12 @@ class EnamVitranApplicationTests {
         zipService.writeAllMarksheetsZip(out);
 
         Map<String, byte[]> entries = unzipBinaryEntries(out.toByteArray());
-        assertThat(entries.keySet()).anyMatch(k -> k.startsWith("9876543210/EV26-AAA11111"));
-        assertThat(entries.keySet()).anyMatch(k -> k.startsWith("9876543210_2/EV26-BBB22222"));
+        assertThat(entries.keySet()).anyMatch(k -> k.startsWith("EV26-AAA11111/EV26-AAA11111"));
+        assertThat(entries.keySet()).anyMatch(k -> k.startsWith("EV26-BBB22222/EV26-BBB22222"));
     }
 
     @Test
-    void marksheetTokenStrictlyBelongsToItsOwnRecordAndSortUsesNullsLast() throws Exception {
+    void conditionalSchoolValidationAndTokenSecurityWork() throws Exception {
         StudentSubmission s1 = sampleSubmission(1L, "EV26-AAA11111", "9876543210", StudentType.SCHOOL, "tok-1");
         StudentSubmission s2 = sampleSubmission(2L, "EV26-BBB22222", "9876543211", StudentType.COLLEGE, "tok-2");
 
@@ -146,17 +188,49 @@ class EnamVitranApplicationTests {
         Mockito.when(regStatus.isRegistrationsOpen()).thenReturn(true);
         Mockito.when(repo.findById(1L)).thenReturn(Optional.of(s1));
         Mockito.when(repo.findById(2L)).thenReturn(Optional.of(s2));
+        Mockito.when(repo.save(Mockito.any())).thenAnswer(inv -> {
+            StudentSubmission arg = inv.getArgument(0);
+            arg.setId(10L);
+            return arg;
+        });
 
         SubmissionService service = new SubmissionService(repo, validator, storage, regStatus);
         assertThat(service.verifyAndGetByPublicToken(1L, "tok-1").getId()).isEqualTo(1L);
         assertThatThrownBy(() -> service.verifyAndGetByPublicToken(2L, "tok-1"))
                 .isInstanceOf(SecurityException.class);
 
+        MockMultipartFile jpgFile = new MockMultipartFile(
+                "marksheet", "m.jpg", "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
+
+        // Std 10 without percentile must fail
+        assertThatThrownBy(() -> service.createSubmission(
+                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
+                "SCHOOL", 10, new BigDecimal("90"), null, null, null, null, null, null, "A1", "2025-2026", jpgFile))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Std 10 with percentile succeeds and clears percentage
+        var std10Res = service.createSubmission(
+                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
+                "SCHOOL", 10, new BigDecimal("90"), new BigDecimal("98.50"), null, null, null, null, null, "A1", "2025-2026", jpgFile);
+        assertThat(std10Res.resultYearLabel()).isEqualTo("2025-2026");
+        assertThat(std10Res.grade()).isEqualTo("A1");
+
+        // Std 9 without percentage must fail
+        assertThatThrownBy(() -> service.createSubmission(
+                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
+                "SCHOOL", 9, null, new BigDecimal("95"), null, null, null, null, null, null, "2025-2026", jpgFile))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Wrong result year must fail
+        assertThatThrownBy(() -> service.createSubmission(
+                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
+                "SCHOOL", 9, new BigDecimal("92"), null, null, null, null, null, null, null, "2023", jpgFile))
+                .isInstanceOf(IllegalArgumentException.class);
+
         Mockito.when(regStatus.isRegistrationsOpen()).thenReturn(false);
         assertThatThrownBy(() -> service.createSubmission(
                 "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
-                "SCHOOL", 10, new BigDecimal("90"), null, null, null, null, null, null, 2026,
-                new MockMultipartFile("marksheet", "m.jpg", "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF})))
+                "SCHOOL", 10, null, new BigDecimal("95"), null, null, null, null, null, null, "2025-2026", jpgFile))
                 .isInstanceOf(RegistrationClosedException.class);
 
         AppSettingRepository settingRepo = Mockito.mock(AppSettingRepository.class);
@@ -184,14 +258,17 @@ class EnamVitranApplicationTests {
         s.setStudentType(type);
         if (type == StudentType.SCHOOL) {
             s.setSchoolStandard(10);
-            s.setSchoolPercentage(new BigDecimal("92.50"));
+            s.setSchoolPercentage(null);
             s.setSchoolPercentile(new BigDecimal("98.10"));
+            s.setGrade("A1");
         } else {
             s.setCollegeDegree("B.E. / B.Tech");
             s.setCollegeCourse("Computer Engineering / Computer Science");
             s.setCollegeCgpa(new BigDecimal("9.15"));
+            s.setGrade("A+");
         }
         s.setResultYear(2026);
+        s.setResultYearLabel("2025-2026");
         s.setMarksheetStorageType(StorageType.DATABASE);
         s.setMarksheetStorageKey("marksheets/2026/" + code + ".jpg");
         s.setMarksheetOriginalFilename("marksheet.jpg");

@@ -9,6 +9,8 @@ public record SubmissionResponse(
         String studentSurname,
         String studentType,
         Integer resultYear,
+        String resultYearLabel,
+        String grade,
         Instant createdAt,
         String message
 ) {

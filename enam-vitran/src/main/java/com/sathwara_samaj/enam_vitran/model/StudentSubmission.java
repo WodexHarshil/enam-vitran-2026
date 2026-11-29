@@ -87,8 +87,14 @@ public class StudentSubmission {
     @Column(name = "college_cgpa", precision = 4, scale = 2)
     private BigDecimal collegeCgpa;
 
+    @Column(name = "grade", length = 30)
+    private String grade;
+
     @Column(name = "result_year", nullable = false)
     private Integer resultYear;
+
+    @Column(name = "result_year_label", length = 20)
+    private String resultYearLabel;
 
     // Marksheet storage metadata
     @Enumerated(EnumType.STRING)
@@ -138,5 +144,15 @@ public class StudentSubmission {
             return collegeCourseOther.trim();
         }
         return collegeCourse;
+    }
+
+    public String resolveDisplayResultYear() {
+        if (resultYearLabel != null && !resultYearLabel.isBlank()) {
+            return resultYearLabel.trim();
+        }
+        if (resultYear == null || resultYear == 2026) {
+            return "2025-2026";
+        }
+        return String.valueOf(resultYear);
     }
 }

@@ -21,7 +21,7 @@ describe('App & Catalog', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬');
+    expect(compiled.textContent).toContain('શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬');
   });
 
   it('should keep degrees and courses alphabetically sorted with OTHER at end', () => {

@@ -100,8 +100,8 @@ public class AdminSubmissionController {
         StudentType studentType = parseOptionalType(studentTypeRaw);
 
         String filename = studentType == null
-                ? "sathwara-samaj-enam-vitran-2026-all.xlsx"
-                : "sathwara-samaj-enam-vitran-2026-filtered.xlsx";
+                ? "satwara-samaj-enam-vitran-2025-2026-all.xlsx"
+                : "satwara-samaj-enam-vitran-2025-2026-filtered.xlsx";
 
         StreamingResponseBody body = outputStream -> excelExportService.writeExcel(
                 outputStream,
@@ -131,7 +131,7 @@ public class AdminSubmissionController {
                 .contentType(MediaType.parseMediaType("application/zip"))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
-                                .filename("sathwara-samaj-enam-vitran-2026-marksheets.zip")
+                                .filename("satwara-samaj-enam-vitran-2025-2026-marksheets.zip")
                                 .build()
                                 .toString())
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")

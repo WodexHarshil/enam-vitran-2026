@@ -12,7 +12,7 @@ import QRCode from 'qrcode';
         @if (registrationsOpen()) {
           <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
             <span class="h-2 w-2 rounded-full bg-amber-600"></span>
-            શેર કરી શકાય તેવો QR કોડ
+            શેર કરી શકાય તેવો ક્યુઆર કોડ
           </span>
         } @else {
           <span class="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">
@@ -22,15 +22,15 @@ import QRCode from 'qrcode';
         }
 
         <h3 class="mt-3 text-xl font-bold text-slate-900">
-          ફોર્મ ખોલવા માટે QR કોડ સ્કેન કરો
+          ફોર્મ ખોલવા માટે ક્યુઆર કોડ સ્કેન કરો
         </h3>
         @if (registrationsOpen()) {
           <p class="mt-1.5 text-sm text-slate-600">
-            કોઈપણ વ્યક્તિ આ QR કોડ સ્કેન કરીને સીધું જ વિદ્યાર્થી માર્કશીટ નોંધણી ફોર્મ ખોલી શકે છે.
+            કોઈપણ વ્યક્તિ આ ક્યુઆર કોડ સ્કેન કરીને સીધું જ વિદ્યાર્થી માર્કશીટ નોંધણી ફોર્મ ખોલી શકે છે.
           </p>
         } @else {
           <p class="mt-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700">
-            એડમિન દ્વારા નોંધણી બંધ કરવામાં આવી છે. QR કોડ સ્કેન કરવાથી પણ હાલમાં ફોર્મ ભરી શકાશે નહીં.
+            એડમિન દ્વારા નોંધણી બંધ કરવામાં આવી છે. ક્યુઆર કોડ સ્કેન કરવાથી પણ હાલમાં ફોર્મ ભરી શકાશે નહીં.
           </p>
         }
 
@@ -52,7 +52,7 @@ import QRCode from 'qrcode';
               <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
               <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
             </svg>
-            QR કોડ ડાઉનલોડ
+            ક્યુઆર કોડ ડાઉનલોડ
           </button>
 
           <button
@@ -81,7 +81,7 @@ import QRCode from 'qrcode';
           rel="noopener noreferrer"
           class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
         >
-          WhatsApp પર ફોર્મ લિંક શેર કરો
+          વોટ્સએપ પર ફોર્મ લિંક શેર કરો
         </a>
       </div>
     </div>
@@ -100,7 +100,7 @@ export class QrCodeCardComponent implements AfterViewInit {
   });
 
   readonly whatsappShareUrl = computed(() => {
-    const text = `સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬ — વિદ્યાર્થીની માર્કશીટ અપલોડ કરવા માટે નીચેની લિંક પર ક્લિક કરો:\n${this.formUrl()}`;
+    const text = `શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬ — વિદ્યાર્થીની માર્કશીટ અપલોડ કરવા માટે નીચેની લિંક પર ક્લિક કરો:\n${this.formUrl()}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   });
 
@@ -148,11 +148,13 @@ export class QrCodeCardComponent implements AfterViewInit {
     ctx.strokeRect(12, 12, framed.width - 24, framed.height - 24);
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 20px sans-serif';
+    ctx.font = 'bold 17px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('સથવારા સમાજ ઇનામ-વિતરણ ૨૦૨૬', framed.width / 2, 54);
+    ctx.fillText('શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર', framed.width / 2, 42, 376);
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬', framed.width / 2, 66, 376);
 
-    ctx.drawImage(canvas, 60, 76, 300, 300);
+    ctx.drawImage(canvas, 60, 82, 300, 300);
 
     ctx.fillStyle = '#92400e';
     ctx.font = 'bold 16px sans-serif';
@@ -163,7 +165,7 @@ export class QrCodeCardComponent implements AfterViewInit {
     ctx.fillText(this.formUrl(), framed.width / 2, 452, 370);
 
     const link = document.createElement('a');
-    link.download = 'sathwara-samaj-enam-vitran-2026-qr.png';
+    link.download = 'satawara-social-group-ratanpar-enam-vitran-2025-2026-qr.png';
     link.href = framed.toDataURL('image/png');
     link.click();
   }

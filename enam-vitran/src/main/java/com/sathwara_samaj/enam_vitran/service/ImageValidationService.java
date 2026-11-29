@@ -2,7 +2,9 @@ package com.sathwara_samaj.enam_vitran.service;
 
 import com.sathwara_samaj.enam_vitran.config.AppProperties;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -11,16 +13,20 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class ImageValidationService {
 
+    private static final Set<String> HEIC_BRANDS = Set.of(
+            "heic", "heix", "hevc", "hevx", "mif1", "msf1", "heis", "hevm"
+    );
+
     private final AppProperties appProperties;
 
     public ValidatedImage validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("મૂળ માર્કશીટનો ફોટો અપલોડ કરવો ફરજિયાત છે.");
+            throw new IllegalArgumentException("મૂળ માર્કશીટનો ફોટો અથવા ફાઈલ અપલોડ કરવી ફરજિયાત છે.");
         }
 
         long maxSize = appProperties.getMaxMarksheetSizeBytes();
-        if (file.getSize() > maxSize) {
-            throw new IllegalArgumentException("માર્કશીટ ફાઈલનું કદ 2 MB થી વધુ ન હોવું જોઈએ.");
+        if (maxSize > 0 && file.getSize() > maxSize) {
+            throw new IllegalArgumentException("માર્કશીટ ફાઈલનું કદ નિર્ધારિત મર્યાદાથી વધુ છે.");
         }
 
         byte[] bytes;
@@ -33,21 +39,21 @@ public class ImageValidationService {
         if (bytes.length == 0) {
             throw new IllegalArgumentException("ખાલી ફાઈલ અપલોડ કરી શકાતી નથી.");
         }
-        if (bytes.length > maxSize) {
-            throw new IllegalArgumentException("માર્કશીટ ફાઈલનું કદ 2 MB થી વધુ ન હોવું જોઈએ.");
+        if (maxSize > 0 && bytes.length > maxSize) {
+            throw new IllegalArgumentException("માર્કશીટ ફાઈલનું કદ નિર્ધારિત મર્યાદાથી વધુ છે.");
         }
 
-        DetectedType detected = detectImageType(bytes);
+        DetectedType detected = detectMarksheetType(bytes);
         if (detected == null) {
             throw new IllegalArgumentException(
-                    "માત્ર ઈમેજ ફોર્મેટ (JPG, JPEG, PNG અથવા WEBP) માન્ય છે. PDF કે અન્ય ફાઈલ અપલોડ કરશો નહીં.");
+                    "અમાન્ય ફાઈલ ફોર્મેટ! કૃપા કરીને માત્ર માર્કશીટનો ફોટો અથવા પીડીએફ ફાઈલ અપલોડ કરો.");
         }
 
         String originalName = sanitizeFilename(file.getOriginalFilename(), detected.extension());
         return new ValidatedImage(bytes, detected.contentType(), detected.extension(), originalName);
     }
 
-    private DetectedType detectImageType(byte[] b) {
+    private DetectedType detectMarksheetType(byte[] b) {
         // JPEG: FF D8 FF
         if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
             return new DetectedType("image/jpeg", "jpg");
@@ -69,6 +75,28 @@ public class ImageValidationService {
                 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
                 && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
             return new DetectedType("image/webp", "webp");
+        }
+        // GIF: GIF87a / GIF89a
+        if (b.length >= 6
+                && b[0] == 'G' && b[1] == 'I' && b[2] == 'F'
+                && b[3] == '8' && (b[4] == '7' || b[4] == '9') && b[5] == 'a') {
+            return new DetectedType("image/gif", "gif");
+        }
+        // BMP: BM
+        if (b.length >= 2 && b[0] == 'B' && b[1] == 'M') {
+            return new DetectedType("image/bmp", "bmp");
+        }
+        // PDF: %PDF-
+        if (b.length >= 5
+                && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F' && b[4] == '-') {
+            return new DetectedType("application/pdf", "pdf");
+        }
+        // HEIC / HEIF ISO BMFF ftyp box
+        if (b.length >= 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') {
+            String brand = new String(b, 8, 4, StandardCharsets.US_ASCII).toLowerCase(Locale.ROOT);
+            if (HEIC_BRANDS.contains(brand)) {
+                return new DetectedType("image/heic", "heic");
+            }
         }
         return null;
     }

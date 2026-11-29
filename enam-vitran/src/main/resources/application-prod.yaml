@@ -11,6 +11,7 @@ spring:
       connection-timeout: 30000
       idle-timeout: 300000
       max-lifetime: 900000
+      keepalive-time: 240000
   jpa:
     hibernate:
       ddl-auto: ${DDL_AUTO:update}

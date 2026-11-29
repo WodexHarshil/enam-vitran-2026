@@ -7,6 +7,8 @@ export interface SubmissionResponse {
   studentSurname: string;
   studentType: StudentType;
   resultYear: number;
+  resultYearLabel?: string;
+  grade?: string | null;
   createdAt: string;
   message: string;
 }
@@ -26,8 +28,11 @@ export interface SubmissionSummary {
   collegeDegree: string | null;
   collegeCourse: string | null;
   collegeCgpa: number | null;
+  grade?: string | null;
   resultYear: number;
+  resultYearLabel?: string;
   marksheetOriginalFilename: string;
+  marksheetContentType?: string;
   marksheetSizeBytes: number;
   marksheetToken: string;
   createdAt: string;
@@ -77,7 +82,9 @@ export interface MarksheetPublicView {
   collegeDegree: string | null;
   collegeCourse: string | null;
   collegeCgpa: number | null;
+  grade?: string | null;
   resultYear: number;
+  resultYearLabel?: string;
   marksheetOriginalFilename: string;
   marksheetContentType: string;
   marksheetSizeBytes: number;

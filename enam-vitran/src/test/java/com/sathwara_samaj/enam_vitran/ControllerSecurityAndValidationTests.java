@@ -91,26 +91,28 @@ class ControllerSecurityAndValidationTests {
     @Test
     void publicSubmissionEndpointAcceptsMultipartForm() throws Exception {
         when(submissionService.createSubmission(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new SubmissionResponse(
-                        1L, "EV26-TEST1234", "Aarav", "Parmar", "SCHOOL", 2026, Instant.now(), "ok"));
+                        1L, "EV26-TEST1234", "Aarav", "Parmar", "SCHOOL", 2026, "2025-2026", "A1", Instant.now(), "ok"));
 
         MockMultipartFile file = new MockMultipartFile(
                 "marksheet", "marksheet.jpg", "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
 
         mockMvc.perform(multipart("/api/submissions")
                         .file(file)
-                        .param("studentName", "Aarav")
                         .param("studentSurname", "Parmar")
+                        .param("studentName", "Aarav")
                         .param("fatherName", "Rameshbhai")
                         .param("fatherMobile", "9876543210")
                         .param("address", "Ahmedabad")
                         .param("studentType", "SCHOOL")
                         .param("schoolStandard", "10")
-                        .param("schoolPercentage", "91.50")
-                        .param("resultYear", "2026"))
+                        .param("schoolPercentile", "96.50")
+                        .param("grade", "A1")
+                        .param("resultYear", "2025-2026"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.submissionCode").value("EV26-TEST1234"));
+                .andExpect(jsonPath("$.submissionCode").value("EV26-TEST1234"))
+                .andExpect(jsonPath("$.resultYearLabel").value("2025-2026"));
     }
 
     @Test
@@ -147,7 +149,7 @@ class ControllerSecurityAndValidationTests {
                 .andExpect(jsonPath("$.open").value(false));
 
         when(submissionService.createSubmission(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new RegistrationClosedException("હાલમાં રજીસ્ટ્રેશન બંધ છે."));
 
         MockMultipartFile file = new MockMultipartFile(
@@ -155,15 +157,15 @@ class ControllerSecurityAndValidationTests {
 
         mockMvc.perform(multipart("/api/submissions")
                         .file(file)
-                        .param("studentName", "Aarav")
                         .param("studentSurname", "Parmar")
+                        .param("studentName", "Aarav")
                         .param("fatherName", "Rameshbhai")
                         .param("fatherMobile", "9876543210")
                         .param("address", "Ahmedabad")
                         .param("studentType", "SCHOOL")
                         .param("schoolStandard", "10")
-                        .param("schoolPercentage", "91.50")
-                        .param("resultYear", "2026"))
+                        .param("schoolPercentile", "91.50")
+                        .param("resultYear", "2025-2026"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("REGISTRATIONS_CLOSED"));
     }

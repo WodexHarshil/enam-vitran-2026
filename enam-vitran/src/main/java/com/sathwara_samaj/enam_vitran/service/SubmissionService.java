@@ -61,23 +61,23 @@ public class SubmissionService {
             String collegeCourse,
             String collegeCourseOther,
             BigDecimal collegeCgpa,
-            Integer resultYear,
+            String grade,
+            String resultYearRaw,
             MultipartFile marksheetFile
     ) {
         if (!registrationStatusService.isRegistrationsOpen()) {
             throw new RegistrationClosedException(
                     "હાલમાં રજીસ્ટ્રેશન બંધ કરવામાં આવ્યા છે. નવી અરજી સ્વીકારવામાં આવતી નથી.");
         }
+        String cleanSurname = requireText(studentSurname, "વિદ્યાર્થીની અટક લખવી ફરજિયાત છે.", 100);
         String cleanName = requireText(studentName, "વિદ્યાર્થીનું નામ લખવું ફરજિયાત છે.", 100);
-        String cleanSurname = requireText(studentSurname, "અટક લખવી ફરજિયાત છે.", 100);
         String cleanFatherName = requireText(fatherName, "પિતાનું નામ લખવું ફરજિયાત છે.", 100);
         String cleanMobile = normalizeAndValidateMobile(fatherMobile);
-        String cleanAddress = requireText(address, "સરનામું લખવું ફરજિયાત છે.", 500);
+        String cleanAddress = requireText(address, "હાલનું સંપૂર્ણ સરનામું લખવું ફરજિયાત છે.", 500);
         StudentType studentType = parseStudentType(studentTypeRaw);
+        String cleanGrade = normalizeOptionalGrade(grade);
 
-        if (resultYear == null || resultYear < 2000 || resultYear > 2030) {
-            throw new IllegalArgumentException("માન્ય પરિણામ વર્ષ (2000 થી 2030) પસંદ કરો.");
-        }
+        ParsedResultYear parsedYear = parseCompulsoryResultYear(resultYearRaw);
 
         StudentSubmission entity = new StudentSubmission();
         entity.setStudentName(cleanName);
@@ -86,25 +86,34 @@ public class SubmissionService {
         entity.setFatherMobile(cleanMobile);
         entity.setAddress(cleanAddress);
         entity.setStudentType(studentType);
-        entity.setResultYear(resultYear);
+        entity.setGrade(cleanGrade);
+        entity.setResultYear(parsedYear.numericYear());
+        entity.setResultYearLabel(parsedYear.label());
 
         if (studentType == StudentType.SCHOOL) {
             if (schoolStandard == null || schoolStandard < 1 || schoolStandard > 12) {
-                throw new IllegalArgumentException("શાળાના વિદ્યાર્થી માટે ધોરણ 1 થી 12 પસંદ કરવું ફરજિયાત છે.");
-            }
-            if (schoolPercentage == null
-                    || schoolPercentage.compareTo(BigDecimal.ZERO) <= 0
-                    || schoolPercentage.compareTo(new BigDecimal("100")) > 0) {
-                throw new IllegalArgumentException("માન્ય ટકાવારી (0 થી 100 ની વચ્ચે) દાખલ કરો.");
-            }
-            if (schoolPercentile != null
-                    && (schoolPercentile.compareTo(BigDecimal.ZERO) < 0
-                    || schoolPercentile.compareTo(new BigDecimal("100")) > 0)) {
-                throw new IllegalArgumentException("પર્સેન્ટાઈલ 0 થી 100 ની વચ્ચે હોવા જોઈએ.");
+                throw new IllegalArgumentException("શાળાના વિદ્યાર્થી માટે ધોરણ ૧ થી ૧૨ પસંદ કરવું ફરજિયાત છે.");
             }
             entity.setSchoolStandard(schoolStandard);
-            entity.setSchoolPercentage(schoolPercentage.setScale(2, RoundingMode.HALF_UP));
-            entity.setSchoolPercentile(schoolPercentile != null ? schoolPercentile.setScale(2, RoundingMode.HALF_UP) : null);
+            boolean isBoardStandard = (schoolStandard == 10 || schoolStandard == 12);
+            if (isBoardStandard) {
+                if (schoolPercentile == null
+                        || schoolPercentile.compareTo(BigDecimal.ZERO) < 0
+                        || schoolPercentile.compareTo(new BigDecimal("100")) > 0) {
+                    throw new IllegalArgumentException(
+                            "ધોરણ ૧૦ અને ૧૨ માટે માન્ય પર્સેન્ટાઈલ (૦ થી ૧૦૦ ની વચ્ચે) દાખલ કરવો ફરજિયાત છે.");
+                }
+                entity.setSchoolPercentile(schoolPercentile.setScale(2, RoundingMode.HALF_UP));
+                entity.setSchoolPercentage(null);
+            } else {
+                if (schoolPercentage == null
+                        || schoolPercentage.compareTo(BigDecimal.ZERO) <= 0
+                        || schoolPercentage.compareTo(new BigDecimal("100")) > 0) {
+                    throw new IllegalArgumentException("માન્ય ટકાવારી (૦ થી ૧૦૦ ની વચ્ચે) દાખલ કરવી ફરજિયાત છે.");
+                }
+                entity.setSchoolPercentage(schoolPercentage.setScale(2, RoundingMode.HALF_UP));
+                entity.setSchoolPercentile(null);
+            }
         } else {
             String cleanDegree = requireText(collegeDegree, "કોલેજના વિદ્યાર્થી માટે ડિગ્રી પસંદ કરવી ફરજિયાત છે.", 120);
             String cleanDegreeOther = null;
@@ -123,7 +132,7 @@ public class SubmissionService {
             if (collegeCgpa == null
                     || collegeCgpa.compareTo(BigDecimal.ZERO) <= 0
                     || collegeCgpa.compareTo(new BigDecimal("10")) > 0) {
-                throw new IllegalArgumentException("માન્ય CGPA (0 થી 10 ની વચ્ચે) દાખલ કરો.");
+                throw new IllegalArgumentException("માન્ય સીજીપીએ (૦.૧ થી ૧૦ ની વચ્ચે) દાખલ કરો.");
             }
 
             entity.setCollegeDegree(cleanDegree);
@@ -136,7 +145,7 @@ public class SubmissionService {
         ValidatedImage validatedImage = imageValidator.validate(marksheetFile);
         String submissionCode = generateSubmissionCode();
         String marksheetToken = generateSecureToken();
-        String storageKey = "marksheets/" + resultYear + "/" + submissionCode + "_" + cleanMobile + "." + validatedImage.extension();
+        String storageKey = "marksheets/" + parsedYear.numericYear() + "/" + submissionCode + "_" + cleanMobile + "." + validatedImage.extension();
 
         StorageType storageType;
         try {
@@ -161,6 +170,8 @@ public class SubmissionService {
                 saved.getStudentSurname(),
                 saved.getStudentType().name(),
                 saved.getResultYear(),
+                saved.resolveDisplayResultYear(),
+                saved.getGrade(),
                 saved.getCreatedAt(),
                 "તમારું ફોર્મ સફળતાપૂર્વક સબમિટ થઈ ગયું છે."
         );
@@ -274,6 +285,31 @@ public class SubmissionService {
                     new Sort.Order(dir, "id")
             );
         };
+    }
+
+    private String normalizeOptionalGrade(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > 30) {
+            throw new IllegalArgumentException("ગ્રેડ મહત્તમ ૩૦ અક્ષરો સુધી લખી શકાય છે.");
+        }
+        return trimmed;
+    }
+
+    private ParsedResultYear parseCompulsoryResultYear(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return new ParsedResultYear(2026, "2025-2026");
+        }
+        String trimmed = raw.trim();
+        if ("2025-2026".equals(trimmed) || "૨૦૨૫-૨૦૨૬".equals(trimmed) || "2026".equals(trimmed)) {
+            return new ParsedResultYear(2026, "2025-2026");
+        }
+        throw new IllegalArgumentException("પરિણામનું વર્ષ ૨૦૨૫-૨૦૨૬ હોવું ફરજિયાત છે.");
+    }
+
+    private record ParsedResultYear(int numericYear, String label) {
     }
 
     private String requireText(String val, String errorMsg, int maxLen) {
