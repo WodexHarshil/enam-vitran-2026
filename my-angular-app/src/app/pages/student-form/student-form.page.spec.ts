@@ -15,6 +15,7 @@ describe('StudentFormPage', () => {
         {
           provide: ApiService,
           useValue: {
+            getCachedRegistrationsOpen: () => true,
             getRegistrationStatus: () => of({ open: true, updatedAt: '2026-01-01T00:00:00Z' }),
             submitStudentForm: () => of()
           }

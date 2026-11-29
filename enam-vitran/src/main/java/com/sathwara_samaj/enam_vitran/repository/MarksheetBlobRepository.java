@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface MarksheetBlobRepository extends JpaRepository<MarksheetBlob, Long> {
     Optional<MarksheetBlob> findByStorageKey(String storageKey);
+
+    void deleteByStorageKey(String storageKey);
 }

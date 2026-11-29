@@ -1,10 +1,11 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from './services/api.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './app.html',
   styleUrl: './app.css'
@@ -14,8 +15,8 @@ export class App implements OnInit {
   readonly mobileMenuOpen = signal(false);
 
   ngOnInit(): void {
-    // Gently wake up free-tier backend container while user browses the homepage or fills the form
-    this.api.pingHealth().subscribe({ error: () => {} });
+    // Pre-warm backend + Neon DB and pre-cache registration status as soon as app opens
+    this.api.getRegistrationStatus(true).subscribe({ error: () => {} });
   }
 
   toggleMenu(): void {

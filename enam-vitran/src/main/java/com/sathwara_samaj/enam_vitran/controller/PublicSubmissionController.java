@@ -50,18 +50,23 @@ public class PublicSubmissionController {
             @RequestParam("fatherMobile") String fatherMobile,
             @RequestParam("address") String address,
             @RequestParam("studentType") String studentType,
-            @RequestParam(value = "schoolStandard", required = false) Integer schoolStandard,
-            @RequestParam(value = "schoolPercentage", required = false) BigDecimal schoolPercentage,
-            @RequestParam(value = "schoolPercentile", required = false) BigDecimal schoolPercentile,
+            @RequestParam(value = "schoolStandard", required = false) String schoolStandardRaw,
+            @RequestParam(value = "schoolPercentage", required = false) String schoolPercentageRaw,
+            @RequestParam(value = "schoolPercentile", required = false) String schoolPercentileRaw,
             @RequestParam(value = "collegeDegree", required = false) String collegeDegree,
             @RequestParam(value = "collegeDegreeOther", required = false) String collegeDegreeOther,
             @RequestParam(value = "collegeCourse", required = false) String collegeCourse,
             @RequestParam(value = "collegeCourseOther", required = false) String collegeCourseOther,
-            @RequestParam(value = "collegeCgpa", required = false) BigDecimal collegeCgpa,
+            @RequestParam(value = "collegeCgpa", required = false) String collegeCgpaRaw,
             @RequestParam(value = "grade", required = false) String grade,
             @RequestParam(value = "resultYear", required = false) String resultYear,
             @RequestPart("marksheet") MultipartFile marksheet
     ) {
+        Integer schoolStandard = parseOptionalInt(schoolStandardRaw, "શાળાનું ધોરણ માન્ય નથી.");
+        BigDecimal schoolPercentage = parseOptionalDecimal(schoolPercentageRaw, "ટકાવારી માન્ય સંખ્યા સ્વરૂપમાં દાખલ કરો.");
+        BigDecimal schoolPercentile = parseOptionalDecimal(schoolPercentileRaw, "પર્સેન્ટાઈલ માન્ય સંખ્યા સ્વરૂપમાં દાખલ કરો.");
+        BigDecimal collegeCgpa = parseOptionalDecimal(collegeCgpaRaw, "સીજીપીએ માન્ય સંખ્યા સ્વરૂપમાં દાખલ કરો.");
+
         SubmissionResponse created = submissionService.createSubmission(
                 studentName,
                 studentSurname,
@@ -130,6 +135,43 @@ public class PublicSubmissionController {
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Referrer-Policy", "no-referrer")
                 .body(body);
+    }
+
+    private Integer parseOptionalInt(String raw, String errorMsg) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = normalizeAsciiDigits(raw.trim());
+        try {
+            return Integer.valueOf(normalized);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(errorMsg);
+        }
+    }
+
+    private BigDecimal parseOptionalDecimal(String raw, String errorMsg) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = normalizeAsciiDigits(raw.trim()).replace(',', '.');
+        try {
+            return new BigDecimal(normalized);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(errorMsg);
+        }
+    }
+
+    private String normalizeAsciiDigits(String input) {
+        StringBuilder sb = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            if (ch >= '૦' && ch <= '૯') {
+                sb.append((char) ('0' + (ch - '૦')));
+            } else {
+                sb.append(ch);
+            }
+        }
+        return sb.toString();
     }
 
     private String extensionFromContentType(String contentType) {

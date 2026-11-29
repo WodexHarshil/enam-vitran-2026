@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -19,13 +19,24 @@ import {
 const TOKEN_STORAGE_KEY = 'ev26_admin_token';
 const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
 
+type PendingDeleteAction =
+  | { kind: 'SINGLE'; item: SubmissionSummary }
+  | { kind: 'BULK'; ids: number[] }
+  | { kind: 'ALL'; totalCount: number };
+
 @Component({
   selector: 'app-admin-page',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      @if (!isAuthenticated()) {
+      @if (verifyingSession()) {
+        <div class="mx-auto max-w-md rounded-3xl border border-amber-200 bg-white p-10 text-center shadow-lg">
+          <div class="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-amber-200 border-t-amber-600"></div>
+          <p class="mt-4 text-sm font-semibold text-slate-600">એડમિન સત્ર ચકાસાઈ રહ્યું છે...</p>
+        </div>
+      } @else if (!isAuthenticated()) {
         <!-- Admin Login Card -->
         <div class="mx-auto max-w-md overflow-hidden rounded-3xl border border-amber-200/80 bg-white shadow-xl shadow-amber-950/5">
           <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-6 py-7 text-center text-white">
@@ -57,6 +68,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                 <input
                   [type]="showPassword() ? 'text' : 'password'"
                   name="adminPassword"
+                  autocomplete="current-password"
                   [ngModel]="passwordInput()"
                   (ngModelChange)="passwordInput.set($event)"
                   placeholder="એડમિન પાસવર્ડ દાખલ કરો"
@@ -105,7 +117,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                 વિદ્યાર્થી અરજીઓ અને માર્કશીટ વ્યવસ્થાપન
               </h1>
               <p class="mt-1 text-xs text-slate-300 sm:text-sm">
-                ૧૦,૦૦૦+ અરજીઓ માટે ઝડપી ફિલ્ટર, મેરિટ ક્રમ અને એક-ક્લિક એક્સેલ / ઝિપ ડાઉનલોડ સુવિધા
+                ૧૦,૦૦૦+ અરજીઓ માટે ઝડપી ફિલ્ટર, મેરિટ ક્રમ, રેકોર્ડ ડિલીટ અને એક-ક્લિક એક્સેલ / ઝિપ ડાઉનલોડ સુવિધા
               </p>
             </div>
 
@@ -148,6 +160,45 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
           @if (dashboardError()) {
             <div class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
               {{ dashboardError() }}
+            </div>
+          }
+
+          <!-- Post-Deletion Success Banner + Instant Updated Excel Download -->
+          @if (deleteSuccessBanner(); as bannerMsg) {
+            <div class="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-4 shadow-sm sm:flex-row sm:items-center">
+              <div>
+                <p class="text-sm font-extrabold text-emerald-900">✓ {{ bannerMsg }}</p>
+                <p class="mt-0.5 text-xs text-emerald-800">
+                  ડેટા અપડેટ થઈ ગયો છે. સુસંગતતા જાળવવા માટે હવે નવી સુધારેલી એક્સેલ શીટ ડાઉનલોડ કરી શકો છો.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  (click)="downloadAllExcel()"
+                  [disabled]="exportingExcel()"
+                  class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  નવી સુધારેલી એક્સેલ શીટ ડાઉનલોડ કરો
+                </button>
+                @if (hasActiveFilters()) {
+                  <button
+                    type="button"
+                    (click)="downloadFilteredExcel()"
+                    [disabled]="exportingExcel()"
+                    class="rounded-xl border border-emerald-400 bg-white px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                  >
+                    ફિલ્ટર કરેલ એક્સેલ ડાઉનલોડ કરો
+                  </button>
+                }
+                <button
+                  type="button"
+                  (click)="deleteSuccessBanner.set(null)"
+                  class="rounded-lg px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           }
 
@@ -235,6 +286,99 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
             </div>
           </div>
 
+          <!-- Delete by Registration Number & Bulk Delete Tools -->
+          <div class="rounded-3xl border border-red-200/80 bg-white p-5 shadow-sm">
+            <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+              <div class="flex-1">
+                <label class="mb-1.5 block text-sm font-bold text-slate-900">
+                  રજીસ્ટ્રેશન નંબર દ્વારા રેકોર્ડ શોધો અને કાઢી નાખો
+                </label>
+                <div class="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    name="lookupCodeInput"
+                    [ngModel]="lookupCodeInput()"
+                    (ngModelChange)="lookupCodeInput.set($event)"
+                    (keyup.enter)="lookupRecordByCode()"
+                    placeholder="રજીસ્ટ્રેશન નંબર દાખલ કરો (દા.ત. EV26-XXXXXXXX)"
+                    class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                  />
+                  <button
+                    type="button"
+                    (click)="lookupRecordByCode()"
+                    [disabled]="lookingUpCode()"
+                    class="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-slate-800 disabled:opacity-60 sm:text-sm"
+                  >
+                    {{ lookingUpCode() ? 'શોધાય છે...' : 'રેકોર્ડ શોધો' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                @if (selectedCount() > 0) {
+                  <button
+                    type="button"
+                    (click)="requestDeleteSelected()"
+                    [disabled]="deleting()"
+                    class="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-extrabold text-white shadow transition hover:bg-red-700 disabled:opacity-60 sm:text-sm"
+                  >
+                    પસંદ કરેલ ({{ selectedCount() }}) રેકોર્ડ કાઢી નાખો
+                  </button>
+                }
+                <button
+                  type="button"
+                  (click)="requestDeleteAll()"
+                  [disabled]="deleting() || (stats()?.totalSubmissions ?? 0) === 0"
+                  class="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-extrabold text-red-700 transition hover:bg-red-100 disabled:opacity-50 sm:text-sm"
+                >
+                  તમામ રેકોર્ડ કાઢી નાખો
+                </button>
+              </div>
+            </div>
+
+            @if (codeLookupError()) {
+              <p class="mt-2.5 text-xs font-semibold text-red-600">{{ codeLookupError() }}</p>
+            }
+
+            @if (codeLookupResult(); as found) {
+              <div class="mt-4 flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:flex-row sm:items-center">
+                <div class="text-xs text-slate-700">
+                  <p class="font-mono text-sm font-extrabold text-slate-900">{{ found.submissionCode }}</p>
+                  <p class="mt-0.5 text-sm font-bold text-slate-900">
+                    {{ found.studentSurname }} {{ found.studentName }} (પિતા: {{ found.fatherName }})
+                  </p>
+                  <p class="mt-0.5">
+                    મોબાઈલ: {{ found.fatherMobile }} •
+                    {{ found.studentType === 'SCHOOL' ? ('ધોરણ ' + found.schoolStandard) : (found.collegeDegree + ' — ' + found.collegeCourse) }}
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    (click)="openPreview(found)"
+                    class="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-amber-300 hover:bg-slate-800"
+                  >
+                    માર્કશીટ જુઓ
+                  </button>
+                  <button
+                    type="button"
+                    (click)="requestDeleteSingle(found)"
+                    class="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700"
+                  >
+                    આ રેકોર્ડ કાઢી નાખો
+                  </button>
+                  <button
+                    type="button"
+                    (click)="clearCodeLookup()"
+                    class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    બંધ કરો
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+
           <!-- Filter & Sort Bar -->
           <div class="rounded-3xl border border-amber-200/80 bg-white p-5 shadow-sm">
             <!-- Category Tabs -->
@@ -300,12 +444,12 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
             <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <!-- Search -->
               <div>
-                <label class="mb-1 block text-xs font-semibold text-slate-600">નામ / મોબાઈલ / કોડ શોધો</label>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">નામ / મોબાઈલ / રજીસ્ટ્રેશન કોડ શોધો</label>
                 <input
                   type="text"
                   [ngModel]="searchInput()"
                   (ngModelChange)="onSearchChange($event)"
-                  placeholder="નામ, અટક, મોબાઈલ નં..."
+                  placeholder="નામ, અટક, મોબાઈલ, કોડ..."
                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                 />
               </div>
@@ -437,9 +581,23 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
           <!-- Submissions List / Table -->
           <div class="overflow-hidden rounded-3xl border border-amber-200/80 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-amber-50/40 px-5 py-3.5 text-xs font-semibold text-slate-700">
-              <span>
-                મળેલ પરિણામો: <strong>{{ pageData()?.totalElements ?? 0 }}</strong> વિદ્યાર્થીઓ
-              </span>
+              <div class="flex flex-wrap items-center gap-3">
+                <span>
+                  મળેલ પરિણામો: <strong>{{ pageData()?.totalElements ?? 0 }}</strong> વિદ્યાર્થીઓ
+                </span>
+                @if (selectedCount() > 0) {
+                  <span class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
+                    પસંદ કરેલ: {{ selectedCount() }}
+                  </span>
+                  <button
+                    type="button"
+                    (click)="clearSelection()"
+                    class="text-xs font-semibold text-slate-600 underline hover:text-slate-900"
+                  >
+                    પસંદગી રદ કરો
+                  </button>
+                }
+              </div>
               <div class="flex items-center gap-2">
                 <span>પેજ દીઠ:</span>
                 <select
@@ -470,6 +628,15 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                 <table class="w-full border-collapse text-left text-sm">
                   <thead class="bg-slate-900 text-xs uppercase text-amber-200">
                     <tr>
+                      <th class="px-3 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          [checked]="allCurrentPageSelected()"
+                          (change)="toggleSelectAllOnPage()"
+                          aria-label="આ પેજના બધા રેકોર્ડ પસંદ કરો"
+                          class="h-4 w-4 cursor-pointer rounded border-slate-400 accent-amber-500"
+                        />
+                      </th>
                       <th class="px-4 py-3">કોડ</th>
                       <th class="px-4 py-3">વિદ્યાર્થી અને પિતા</th>
                       <th class="px-4 py-3">મોબાઈલ અને સરનામું</th>
@@ -477,12 +644,21 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                       <th class="px-4 py-3">ધોરણ / ડિગ્રી અને કોર્સ</th>
                       <th class="px-4 py-3">પરિણામ</th>
                       <th class="px-4 py-3">વર્ષ</th>
-                      <th class="px-4 py-3 text-right">માર્કશીટ</th>
+                      <th class="px-4 py-3 text-right">કાર્યવાહી</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">
                     @for (item of pageData()!.items; track item.id) {
-                      <tr class="transition hover:bg-amber-50/40">
+                      <tr class="transition hover:bg-amber-50/40" [class.bg-red-50/40]="isSelected(item.id)">
+                        <td class="px-3 py-3.5 text-center">
+                          <input
+                            type="checkbox"
+                            [checked]="isSelected(item.id)"
+                            (change)="toggleRowSelection(item.id)"
+                            [attr.aria-label]="item.submissionCode + ' પસંદ કરો'"
+                            class="h-4 w-4 cursor-pointer rounded border-slate-300 accent-amber-600"
+                          />
+                        </td>
                         <td class="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-bold text-slate-700">
                           {{ item.submissionCode }}
                         </td>
@@ -531,13 +707,22 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                           {{ formatResultYear(item) }}
                         </td>
                         <td class="whitespace-nowrap px-4 py-3.5 text-right">
-                          <button
-                            type="button"
-                            (click)="openPreview(item)"
-                            class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-slate-800"
-                          >
-                            માર્કશીટ જુઓ
-                          </button>
+                          <div class="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              (click)="openPreview(item)"
+                              class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-slate-800"
+                            >
+                              માર્કશીટ જુઓ
+                            </button>
+                            <button
+                              type="button"
+                              (click)="requestDeleteSingle(item)"
+                              class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                            >
+                              કાઢી નાખો
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     }
@@ -547,15 +732,35 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
 
               <!-- Mobile / Tablet Responsive Cards -->
               <div class="divide-y divide-slate-100 lg:hidden">
+                <div class="flex items-center justify-between bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700">
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      [checked]="allCurrentPageSelected()"
+                      (change)="toggleSelectAllOnPage()"
+                      class="h-4 w-4 rounded border-slate-300 accent-amber-600"
+                    />
+                    <span>આ પેજના બધા રેકોર્ડ પસંદ કરો</span>
+                  </label>
+                </div>
+
                 @for (item of pageData()!.items; track item.id) {
-                  <div class="space-y-2.5 p-4">
+                  <div class="space-y-2.5 p-4" [class.bg-red-50/40]="isSelected(item.id)">
                     <div class="flex items-start justify-between gap-2">
-                      <div>
-                        <span class="font-mono text-[11px] font-bold text-slate-500">{{ item.submissionCode }}</span>
-                        <h3 class="text-base font-bold text-slate-900">
-                          {{ item.studentSurname }} {{ item.studentName }}
-                        </h3>
-                        <p class="text-xs text-slate-600">પિતા: {{ item.fatherName }} • {{ item.fatherMobile }}</p>
+                      <div class="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          [checked]="isSelected(item.id)"
+                          (change)="toggleRowSelection(item.id)"
+                          class="mt-1 h-4 w-4 rounded border-slate-300 accent-amber-600"
+                        />
+                        <div>
+                          <span class="font-mono text-[11px] font-bold text-slate-500">{{ item.submissionCode }}</span>
+                          <h3 class="text-base font-bold text-slate-900">
+                            {{ item.studentSurname }} {{ item.studentName }}
+                          </h3>
+                          <p class="text-xs text-slate-600">પિતા: {{ item.fatherName }} • {{ item.fatherMobile }}</p>
+                        </div>
                       </div>
                       @if (item.studentType === 'SCHOOL') {
                         <span class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">શાળા</span>
@@ -590,13 +795,20 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                       <p class="mt-1 text-slate-500">વર્ષ: {{ formatResultYear(item) }} • {{ item.address }}</p>
                     </div>
 
-                    <div class="flex justify-end">
+                    <div class="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         (click)="openPreview(item)"
                         class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-amber-300"
                       >
                         માર્કશીટ જુઓ / ડાઉનલોડ
+                      </button>
+                      <button
+                        type="button"
+                        (click)="requestDeleteSingle(item)"
+                        class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700"
+                      >
+                        કાઢી નાખો
                       </button>
                     </div>
                   </div>
@@ -635,7 +847,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
       <!-- Marksheet Preview Modal -->
       @if (previewTarget(); as target) {
         <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
           (click)="closePreview()"
         >
           <div
@@ -676,6 +888,7 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
                 <img
                   [src]="previewImageObjectUrl()"
                   alt="માર્કશીટ પૂર્વદર્શન"
+                  decoding="async"
                   class="mx-auto max-h-[65vh] rounded-xl object-contain shadow"
                 />
               } @else {
@@ -704,6 +917,72 @@ const EXPIRES_STORAGE_KEY = 'ev26_admin_expires';
           </div>
         </div>
       }
+
+      <!-- Delete Confirmation Modal -->
+      @if (pendingDelete(); as action) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+          (click)="cancelDelete()"
+        >
+          <div
+            class="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="bg-red-700 px-6 py-4 text-white">
+              <h3 class="text-lg font-extrabold">રેકોર્ડ કાઢી નાખવાની પુષ્ટિ</h3>
+            </div>
+
+            <div class="space-y-4 p-6 text-sm text-slate-700">
+              @if (action.kind === 'SINGLE') {
+                <p>
+                  શું તમે ખરેખર રજીસ્ટ્રેશન નંબર
+                  <strong class="font-mono text-slate-900">{{ action.item.submissionCode }}</strong>
+                  ({{ action.item.studentSurname }} {{ action.item.studentName }}) નો રેકોર્ડ અને તેની માર્કશીટ કાયમી ધોરણે કાઢી નાખવા માંગો છો?
+                </p>
+              } @else if (action.kind === 'BULK') {
+                <p>
+                  શું તમે ખરેખર પસંદ કરેલ <strong>{{ action.ids.length }}</strong> વિદ્યાર્થીઓના રેકોર્ડ અને તેમની માર્કશીટ કાયમી ધોરણે કાઢી નાખવા માંગો છો?
+                </p>
+              } @else {
+                <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+                  <p class="text-sm font-extrabold text-red-900">ચેતવણી: તમામ ડેટા કાઢી નાખવામાં આવશે!</p>
+                  <p class="mt-1">
+                    આનાથી કુલ <strong>{{ action.totalCount }}</strong> વિદ્યાર્થીઓના તમામ રેકોર્ડ અને અપલોડ કરેલી માર્કશીટ કાયમી ધોરણે દૂર થશે. આ ક્રિયા પાછી ખેંચી શકાશે નહીં.
+                  </p>
+                </div>
+                <label class="flex cursor-pointer items-start gap-2.5 text-xs font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    [ngModel]="deleteAllAcknowledged()"
+                    (ngModelChange)="deleteAllAcknowledged.set($event)"
+                    class="mt-0.5 h-4 w-4 rounded border-slate-300 accent-red-600"
+                  />
+                  <span>હું સમજું છું કે તમામ રેકોર્ડ અને માર્કશીટ કાયમી રીતે કાઢી નાખવામાં આવશે.</span>
+                </label>
+              }
+
+              <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  (click)="cancelDelete()"
+                  [disabled]="deleting()"
+                  class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  રદ કરો
+                </button>
+                <button
+                  type="button"
+                  (click)="confirmDelete()"
+                  [disabled]="deleting() || (action.kind === 'ALL' && !deleteAllAcknowledged())"
+                  class="rounded-xl bg-red-600 px-5 py-2 text-xs font-extrabold text-white shadow hover:bg-red-700 disabled:opacity-50"
+                >
+                  {{ deleting() ? 'કાઢી નાખવામાં આવે છે...' : 'હા, કાયમી ધોરણે કાઢી નાખો' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
     </section>
   `
 })
@@ -715,7 +994,8 @@ export class AdminPage implements OnInit, OnDestroy {
   readonly standards = SCHOOL_STANDARDS;
   readonly years = RESULT_YEARS;
 
-  // Auth State
+  // Auth State (always server-verified before showing dashboard)
+  readonly verifyingSession = signal(false);
   readonly token = signal<string | null>(null);
   readonly passwordInput = signal('');
   readonly showPassword = signal(false);
@@ -747,6 +1027,17 @@ export class AdminPage implements OnInit, OnDestroy {
   readonly togglingRegistration = signal(false);
   readonly registrationsOpen = computed(() => this.stats()?.registrationsOpen ?? true);
 
+  // Deletion & Lookup States
+  readonly lookupCodeInput = signal('');
+  readonly lookingUpCode = signal(false);
+  readonly codeLookupResult = signal<SubmissionSummary | null>(null);
+  readonly codeLookupError = signal<string | null>(null);
+  readonly selectedIds = signal<Set<number>>(new Set());
+  readonly pendingDelete = signal<PendingDeleteAction | null>(null);
+  readonly deleteAllAcknowledged = signal(false);
+  readonly deleting = signal(false);
+  readonly deleteSuccessBanner = signal<string | null>(null);
+
   // Preview Modal
   readonly previewTarget = signal<SubmissionSummary | null>(null);
   readonly loadingPreviewImage = signal(false);
@@ -755,6 +1046,17 @@ export class AdminPage implements OnInit, OnDestroy {
   readonly previewSafePdfUrl = signal<SafeResourceUrl | null>(null);
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  readonly selectedCount = computed(() => this.selectedIds().size);
+
+  readonly allCurrentPageSelected = computed(() => {
+    const items = this.pageData()?.items ?? [];
+    if (items.length === 0) {
+      return false;
+    }
+    const selected = this.selectedIds();
+    return items.every((item) => selected.has(item.id));
+  });
 
   readonly yearOptions = computed(() => {
     const map = new Map<number, string>();
@@ -798,11 +1100,24 @@ export class AdminPage implements OnInit, OnDestroy {
     const saved = sessionStorage.getItem(TOKEN_STORAGE_KEY);
     const expires = sessionStorage.getItem(EXPIRES_STORAGE_KEY);
     if (saved && expires && new Date(expires).getTime() > Date.now()) {
-      this.token.set(saved);
-      this.loadDashboard();
+      this.verifyingSession.set(true);
+      this.api.verifyAdminSession(saved).subscribe({
+        next: (res) => {
+          this.verifyingSession.set(false);
+          if (res.authenticated) {
+            this.token.set(saved);
+            this.loadDashboard();
+          } else {
+            this.clearStoredSession();
+          }
+        },
+        error: () => {
+          this.verifyingSession.set(false);
+          this.clearStoredSession();
+        }
+      });
     } else {
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-      sessionStorage.removeItem(EXPIRES_STORAGE_KEY);
+      this.clearStoredSession();
     }
   }
 
@@ -838,12 +1153,24 @@ export class AdminPage implements OnInit, OnDestroy {
   }
 
   logout(): void {
+    const tok = this.token();
+    if (tok) {
+      this.api.adminLogout(tok).subscribe({ error: () => {} });
+    }
     this.token.set(null);
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    sessionStorage.removeItem(EXPIRES_STORAGE_KEY);
+    this.clearStoredSession();
     this.stats.set(null);
     this.pageData.set(null);
+    this.selectedIds.set(new Set());
+    this.codeLookupResult.set(null);
+    this.deleteSuccessBanner.set(null);
+    this.pendingDelete.set(null);
     this.closePreview();
+  }
+
+  private clearStoredSession(): void {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(EXPIRES_STORAGE_KEY);
   }
 
   private loadDashboard(): void {
@@ -869,6 +1196,11 @@ export class AdminPage implements OnInit, OnDestroy {
     this.api.getAdminSubmissions(tok, this.buildCurrentQuery()).subscribe({
       next: (data) => {
         this.loadingList.set(false);
+        if (data.items.length === 0 && this.currentPage() > 0 && data.totalElements > 0) {
+          this.currentPage.set(Math.max(0, data.totalPages - 1));
+          this.fetchSubmissions();
+          return;
+        }
         this.pageData.set(data);
       },
       error: (err) => {
@@ -876,6 +1208,170 @@ export class AdminPage implements OnInit, OnDestroy {
         this.handleAuthError(err);
       }
     });
+  }
+
+  lookupRecordByCode(): void {
+    const tok = this.token();
+    const code = this.lookupCodeInput().trim();
+    this.codeLookupError.set(null);
+    this.codeLookupResult.set(null);
+    if (!tok) {
+      return;
+    }
+    if (!code) {
+      this.codeLookupError.set('કૃપા કરીને રજીસ્ટ્રેશન નંબર દાખલ કરો.');
+      return;
+    }
+
+    this.lookingUpCode.set(true);
+    this.api.findSubmissionByCode(tok, code).subscribe({
+      next: (summary) => {
+        this.lookingUpCode.set(false);
+        this.codeLookupResult.set(summary);
+      },
+      error: (err) => {
+        this.lookingUpCode.set(false);
+        if (err?.status === 401) {
+          this.handleAuthError(err);
+          return;
+        }
+        this.codeLookupError.set(err?.error?.error || 'આ રજીસ્ટ્રેશન નંબરનો કોઈ રેકોર્ડ મળ્યો નથી.');
+      }
+    });
+  }
+
+  clearCodeLookup(): void {
+    this.lookupCodeInput.set('');
+    this.codeLookupResult.set(null);
+    this.codeLookupError.set(null);
+  }
+
+  isSelected(id: number): boolean {
+    return this.selectedIds().has(id);
+  }
+
+  toggleRowSelection(id: number): void {
+    const next = new Set(this.selectedIds());
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    this.selectedIds.set(next);
+  }
+
+  toggleSelectAllOnPage(): void {
+    const items = this.pageData()?.items ?? [];
+    if (items.length === 0) {
+      return;
+    }
+    const next = new Set(this.selectedIds());
+    const allSelected = items.every((item) => next.has(item.id));
+    if (allSelected) {
+      for (const item of items) {
+        next.delete(item.id);
+      }
+    } else {
+      for (const item of items) {
+        next.add(item.id);
+      }
+    }
+    this.selectedIds.set(next);
+  }
+
+  clearSelection(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  requestDeleteSingle(item: SubmissionSummary): void {
+    this.deleteAllAcknowledged.set(false);
+    this.pendingDelete.set({ kind: 'SINGLE', item });
+  }
+
+  requestDeleteSelected(): void {
+    const ids = Array.from(this.selectedIds());
+    if (ids.length === 0) {
+      return;
+    }
+    this.deleteAllAcknowledged.set(false);
+    this.pendingDelete.set({ kind: 'BULK', ids });
+  }
+
+  requestDeleteAll(): void {
+    const totalCount = this.stats()?.totalSubmissions ?? 0;
+    if (totalCount === 0) {
+      return;
+    }
+    this.deleteAllAcknowledged.set(false);
+    this.pendingDelete.set({ kind: 'ALL', totalCount });
+  }
+
+  cancelDelete(): void {
+    if (this.deleting()) {
+      return;
+    }
+    this.pendingDelete.set(null);
+    this.deleteAllAcknowledged.set(false);
+  }
+
+  confirmDelete(): void {
+    const tok = this.token();
+    const action = this.pendingDelete();
+    if (!tok || !action) {
+      return;
+    }
+
+    this.deleting.set(true);
+    this.dashboardError.set(null);
+
+    if (action.kind === 'SINGLE') {
+      this.api.deleteSubmissionById(tok, action.item.id).subscribe({
+        next: (res) => this.handleDeleteSuccess(res.message, [action.item.id]),
+        error: (err) => this.handleDeleteError(err)
+      });
+    } else if (action.kind === 'BULK') {
+      this.api.bulkDeleteSubmissions(tok, action.ids).subscribe({
+        next: (res) => this.handleDeleteSuccess(res.message, action.ids),
+        error: (err) => this.handleDeleteError(err)
+      });
+    } else {
+      this.api.deleteAllSubmissions(tok).subscribe({
+        next: (res) => this.handleDeleteSuccess(res.message, null),
+        error: (err) => this.handleDeleteError(err)
+      });
+    }
+  }
+
+  private handleDeleteSuccess(message: string, removedIds: number[] | null): void {
+    this.deleting.set(false);
+    this.pendingDelete.set(null);
+    this.deleteAllAcknowledged.set(false);
+    this.deleteSuccessBanner.set(message);
+
+    if (removedIds === null) {
+      this.selectedIds.set(new Set());
+      this.codeLookupResult.set(null);
+      this.currentPage.set(0);
+    } else {
+      const nextSelected = new Set(this.selectedIds());
+      for (const id of removedIds) {
+        nextSelected.delete(id);
+      }
+      this.selectedIds.set(nextSelected);
+      const lookedUp = this.codeLookupResult();
+      if (lookedUp && removedIds.includes(lookedUp.id)) {
+        this.codeLookupResult.set(null);
+        this.lookupCodeInput.set('');
+      }
+    }
+
+    this.loadDashboard();
+  }
+
+  private handleDeleteError(err: { status?: number; error?: { error?: string } }): void {
+    this.deleting.set(false);
+    this.pendingDelete.set(null);
+    this.handleAuthError(err);
   }
 
   private buildCurrentQuery(): AdminFilterQuery {
@@ -1125,7 +1621,7 @@ export class AdminPage implements OnInit, OnDestroy {
   private handleAuthError(err: { status?: number; error?: { error?: string } }): void {
     if (err?.status === 401) {
       this.logout();
-      this.loginError.set('સેશન સમાપ્ત થયું છે. કૃપા કરીને ફરી લોગિન કરો.');
+      this.loginError.set('સત્ર સમાપ્ત થયું છે. કૃપા કરીને ફરી લોગિન કરો.');
       return;
     }
     this.dashboardError.set(err?.error?.error || 'ડેટા લોડ કરવામાં સમસ્યા આવી છે.');

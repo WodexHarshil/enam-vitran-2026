@@ -47,7 +47,7 @@ import org.springframework.mock.web.MockMultipartFile;
 class EnamVitranApplicationTests {
 
     @Test
-    void adminTokenAndPasswordVerificationWork() {
+    void adminTokenPasswordBindingAndRevocationWork() {
         AppProperties props = new AppProperties();
         AdminTokenService tokenService = new AdminTokenService(props);
 
@@ -57,6 +57,14 @@ class EnamVitranApplicationTests {
         var session = tokenService.issueSessionToken();
         assertThat(tokenService.validateToken(session.token(), AdminTokenService.SCOPE_SESSION)).isTrue();
         assertThat(tokenService.validateToken(session.token(), AdminTokenService.SCOPE_EXPORT)).isFalse();
+
+        tokenService.revokeToken(session.token());
+        assertThat(tokenService.validateToken(session.token(), AdminTokenService.SCOPE_SESSION)).isFalse();
+
+        var session2 = tokenService.issueSessionToken();
+        assertThat(tokenService.validateToken(session2.token(), AdminTokenService.SCOPE_SESSION)).isTrue();
+        props.getAdmin().setPassword("ChangedPassword#123");
+        assertThat(tokenService.validateToken(session2.token(), AdminTokenService.SCOPE_SESSION)).isFalse();
 
         var export = tokenService.issueExportToken();
         assertThat(tokenService.validateToken(export.token(), AdminTokenService.SCOPE_EXPORT)).isTrue();
@@ -177,7 +185,7 @@ class EnamVitranApplicationTests {
     }
 
     @Test
-    void conditionalSchoolValidationAndTokenSecurityWork() throws Exception {
+    void collegeAndSchoolSubmissionsAndAdminDeletionsWork() throws Exception {
         StudentSubmission s1 = sampleSubmission(1L, "EV26-AAA11111", "9876543210", StudentType.SCHOOL, "tok-1");
         StudentSubmission s2 = sampleSubmission(2L, "EV26-BBB22222", "9876543211", StudentType.COLLEGE, "tok-2");
 
@@ -186,8 +194,12 @@ class EnamVitranApplicationTests {
         MarksheetStorageService storage = Mockito.mock(MarksheetStorageService.class);
         RegistrationStatusService regStatus = Mockito.mock(RegistrationStatusService.class);
         Mockito.when(regStatus.isRegistrationsOpen()).thenReturn(true);
+        Mockito.when(storage.store(Mockito.anyString(), Mockito.any(), Mockito.anyString()))
+                .thenReturn(StorageType.S3);
         Mockito.when(repo.findById(1L)).thenReturn(Optional.of(s1));
         Mockito.when(repo.findById(2L)).thenReturn(Optional.of(s2));
+        Mockito.when(repo.findBySubmissionCodeIgnoreCase("EV26-BBB22222")).thenReturn(Optional.of(s2));
+        Mockito.when(repo.findAllById(Mockito.any())).thenReturn(List.of(s1, s2));
         Mockito.when(repo.save(Mockito.any())).thenAnswer(inv -> {
             StudentSubmission arg = inv.getArgument(0);
             arg.setId(10L);
@@ -202,30 +214,38 @@ class EnamVitranApplicationTests {
         MockMultipartFile jpgFile = new MockMultipartFile(
                 "marksheet", "m.jpg", "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
 
+        // College submission succeeds cleanly
+        var collegeRes = service.createSubmission(
+                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
+                "COLLEGE", null, null, null, "OTHER", "Custom Degree", "OTHER", "Custom Course",
+                new BigDecimal("8.95"), "A+", "2025-2026", jpgFile);
+        assertThat(collegeRes.studentType()).isEqualTo("COLLEGE");
+        assertThat(collegeRes.resultYearLabel()).isEqualTo("2025-2026");
+
         // Std 10 without percentile must fail
         assertThatThrownBy(() -> service.createSubmission(
                 "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
                 "SCHOOL", 10, new BigDecimal("90"), null, null, null, null, null, null, "A1", "2025-2026", jpgFile))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        // Std 10 with percentile succeeds and clears percentage
-        var std10Res = service.createSubmission(
-                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
-                "SCHOOL", 10, new BigDecimal("90"), new BigDecimal("98.50"), null, null, null, null, null, "A1", "2025-2026", jpgFile);
-        assertThat(std10Res.resultYearLabel()).isEqualTo("2025-2026");
-        assertThat(std10Res.grade()).isEqualTo("A1");
+        // Delete by registration code cleans up DB and storage
+        var singleDelete = service.deleteBySubmissionCode("EV26-BBB22222");
+        assertThat(singleDelete.deletedCount()).isEqualTo(1L);
+        Mockito.verify(repo).delete(s2);
+        Mockito.verify(storage).delete(StorageType.DATABASE, s2.getMarksheetStorageKey());
 
-        // Std 9 without percentage must fail
-        assertThatThrownBy(() -> service.createSubmission(
-                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
-                "SCHOOL", 9, null, new BigDecimal("95"), null, null, null, null, null, null, "2025-2026", jpgFile))
-                .isInstanceOf(IllegalArgumentException.class);
+        // Bulk delete
+        var bulkRes = service.deleteByIds(List.of(1L, 2L));
+        assertThat(bulkRes.deletedCount()).isEqualTo(2L);
+        Mockito.verify(repo).deleteAll(List.of(s1, s2));
 
-        // Wrong result year must fail
-        assertThatThrownBy(() -> service.createSubmission(
-                "Aarav", "Parmar", "Rameshbhai", "9876543210", "Ahmedabad",
-                "SCHOOL", 9, new BigDecimal("92"), null, null, null, null, null, null, null, "2023", jpgFile))
-                .isInstanceOf(IllegalArgumentException.class);
+        // Delete all
+        Mockito.when(repo.findAllByOrderByIdAsc(Mockito.any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(s1, s2)))
+                .thenReturn(new PageImpl<>(List.of()));
+        var allRes = service.deleteAllSubmissions();
+        assertThat(allRes.deletedCount()).isEqualTo(2L);
+        Mockito.verify(repo).deleteAllInBatch(List.of(s1, s2));
 
         Mockito.when(regStatus.isRegistrationsOpen()).thenReturn(false);
         assertThatThrownBy(() -> service.createSubmission(

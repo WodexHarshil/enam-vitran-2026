@@ -68,6 +68,11 @@ export interface AdminLoginResponse {
   expiresAt: string;
 }
 
+export interface DeleteResultResponse {
+  deletedCount: number;
+  message: string;
+}
+
 export interface MarksheetPublicView {
   id: number;
   submissionCode: string;

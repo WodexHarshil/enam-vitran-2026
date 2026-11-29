@@ -2,8 +2,12 @@ package com.sathwara_samaj.enam_vitran.controller;
 
 import com.sathwara_samaj.enam_vitran.config.AppProperties;
 import com.sathwara_samaj.enam_vitran.dto.AdminStatsResponse;
+import com.sathwara_samaj.enam_vitran.dto.BulkDeleteRequest;
+import com.sathwara_samaj.enam_vitran.dto.DeleteAllRequest;
+import com.sathwara_samaj.enam_vitran.dto.DeleteResultResponse;
 import com.sathwara_samaj.enam_vitran.dto.PagedSubmissionsResponse;
 import com.sathwara_samaj.enam_vitran.dto.RegistrationStatusResponse;
+import com.sathwara_samaj.enam_vitran.dto.SubmissionSummaryDto;
 import com.sathwara_samaj.enam_vitran.dto.UpdateRegistrationStatusRequest;
 import com.sathwara_samaj.enam_vitran.model.StudentSubmission;
 import com.sathwara_samaj.enam_vitran.model.StudentType;
@@ -12,6 +16,7 @@ import com.sathwara_samaj.enam_vitran.service.RegistrationStatusService;
 import com.sathwara_samaj.enam_vitran.service.SubmissionService;
 import com.sathwara_samaj.enam_vitran.service.ZipExportService;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +24,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -67,6 +73,34 @@ public class AdminSubmissionController {
         return submissionService.findAdminSubmissions(
                 studentType, standard, degree, course, resultYear, search, sortBy, sortDir, page, size
         );
+    }
+
+    @GetMapping("/submissions/by-code/{submissionCode}")
+    public SubmissionSummaryDto findByCode(@PathVariable String submissionCode) throws FileNotFoundException {
+        return submissionService.getSummaryByCode(submissionCode);
+    }
+
+    @DeleteMapping("/submissions/{id}")
+    public DeleteResultResponse deleteById(@PathVariable Long id) throws FileNotFoundException {
+        return submissionService.deleteById(id);
+    }
+
+    @DeleteMapping("/submissions/by-code/{submissionCode}")
+    public DeleteResultResponse deleteByCode(@PathVariable String submissionCode) throws FileNotFoundException {
+        return submissionService.deleteBySubmissionCode(submissionCode);
+    }
+
+    @PostMapping("/submissions/bulk-delete")
+    public DeleteResultResponse bulkDelete(@RequestBody BulkDeleteRequest request) {
+        return submissionService.deleteByIds(request != null ? request.ids() : null);
+    }
+
+    @PostMapping("/submissions/delete-all")
+    public DeleteResultResponse deleteAll(@RequestBody DeleteAllRequest request) {
+        if (request == null || !request.confirm()) {
+            throw new IllegalArgumentException("તમામ રેકોર્ડ કાઢી નાખવા માટે પુષ્ટિ કરવી ફરજિયાત છે.");
+        }
+        return submissionService.deleteAllSubmissions();
     }
 
     @GetMapping("/stats")

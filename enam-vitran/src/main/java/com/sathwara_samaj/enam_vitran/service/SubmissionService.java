@@ -1,6 +1,7 @@
 package com.sathwara_samaj.enam_vitran.service;
 
 import com.sathwara_samaj.enam_vitran.dto.AdminStatsResponse;
+import com.sathwara_samaj.enam_vitran.dto.DeleteResultResponse;
 import com.sathwara_samaj.enam_vitran.dto.MarksheetPublicViewDto;
 import com.sathwara_samaj.enam_vitran.dto.PagedSubmissionsResponse;
 import com.sathwara_samaj.enam_vitran.dto.SubmissionResponse;
@@ -13,6 +14,7 @@ import com.sathwara_samaj.enam_vitran.repository.StudentSubmissionRepository;
 import com.sathwara_samaj.enam_vitran.repository.StudentSubmissionSpecifications;
 import com.sathwara_samaj.enam_vitran.service.ImageValidationService.ValidatedImage;
 import com.sathwara_samaj.enam_vitran.storage.MarksheetStorageService;
+import jakarta.persistence.EntityManager;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,8 +24,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
+import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -31,21 +37,50 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class SubmissionService {
 
     private static final String CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int DELETE_BATCH_SIZE = 200;
 
     private final StudentSubmissionRepository repository;
     private final ImageValidationService imageValidator;
     private final MarksheetStorageService storageService;
     private final RegistrationStatusService registrationStatusService;
+    private final TransactionTemplate transactionTemplate;
+    private final EntityManager entityManager;
 
-    @Transactional
+    @Autowired
+    public SubmissionService(
+            StudentSubmissionRepository repository,
+            ImageValidationService imageValidator,
+            MarksheetStorageService storageService,
+            RegistrationStatusService registrationStatusService,
+            ObjectProvider<TransactionTemplate> transactionTemplateProvider,
+            ObjectProvider<EntityManager> entityManagerProvider
+    ) {
+        this.repository = repository;
+        this.imageValidator = imageValidator;
+        this.storageService = storageService;
+        this.registrationStatusService = registrationStatusService;
+        this.transactionTemplate = transactionTemplateProvider != null ? transactionTemplateProvider.getIfAvailable() : null;
+        this.entityManager = entityManagerProvider != null ? entityManagerProvider.getIfAvailable() : null;
+    }
+
+    public SubmissionService(
+            StudentSubmissionRepository repository,
+            ImageValidationService imageValidator,
+            MarksheetStorageService storageService,
+            RegistrationStatusService registrationStatusService
+    ) {
+        this(repository, imageValidator, storageService, registrationStatusService, null, null);
+    }
+
     public SubmissionResponse createSubmission(
             String studentName,
             String studentSurname,
@@ -76,7 +111,6 @@ public class SubmissionService {
         String cleanAddress = requireText(address, "હાલનું સંપૂર્ણ સરનામું લખવું ફરજિયાત છે.", 500);
         StudentType studentType = parseStudentType(studentTypeRaw);
         String cleanGrade = normalizeOptionalGrade(grade);
-
         ParsedResultYear parsedYear = parseCompulsoryResultYear(resultYearRaw);
 
         StudentSubmission entity = new StudentSubmission();
@@ -142,8 +176,10 @@ public class SubmissionService {
             entity.setCollegeCgpa(collegeCgpa.setScale(2, RoundingMode.HALF_UP));
         }
 
+        // Validate and upload to S3 / storage BEFORE opening the PostgreSQL transaction
+        // so slow mobile uploads never hold a Neon DB connection open.
         ValidatedImage validatedImage = imageValidator.validate(marksheetFile);
-        String submissionCode = generateSubmissionCode();
+        String submissionCode = generateUniqueSubmissionCode();
         String marksheetToken = generateSecureToken();
         String storageKey = "marksheets/" + parsedYear.numericYear() + "/" + submissionCode + "_" + cleanMobile + "." + validatedImage.extension();
 
@@ -151,6 +187,7 @@ public class SubmissionService {
         try {
             storageType = storageService.store(storageKey, validatedImage.bytes(), validatedImage.contentType());
         } catch (IOException e) {
+            log.error("Marksheet upload failed for submissionCode={}: {}", submissionCode, e.getMessage(), e);
             throw new IllegalStateException("માર્કશીટ અપલોડ કરવામાં સમસ્યા આવી. કૃપા કરીને ફરી પ્રયાસ કરો.", e);
         }
 
@@ -162,7 +199,14 @@ public class SubmissionService {
         entity.setMarksheetContentType(validatedImage.contentType());
         entity.setMarksheetSizeBytes((long) validatedImage.bytes().length);
 
-        StudentSubmission saved = repository.save(entity);
+        StudentSubmission saved;
+        try {
+            saved = saveInShortTransaction(entity);
+        } catch (RuntimeException dbEx) {
+            deleteQuietly(storageType, storageKey);
+            throw dbEx;
+        }
+
         return new SubmissionResponse(
                 saved.getId(),
                 saved.getSubmissionCode(),
@@ -175,6 +219,13 @@ public class SubmissionService {
                 saved.getCreatedAt(),
                 "તમારું ફોર્મ સફળતાપૂર્વક સબમિટ થઈ ગયું છે."
         );
+    }
+
+    private StudentSubmission saveInShortTransaction(StudentSubmission entity) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> repository.save(entity));
+        }
+        return repository.save(entity);
     }
 
     @Transactional(readOnly = true)
@@ -214,6 +265,94 @@ public class SubmissionService {
                 result.hasNext(),
                 result.hasPrevious()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public SubmissionSummaryDto getSummaryByCode(String submissionCode) throws FileNotFoundException {
+        if (submissionCode == null || submissionCode.isBlank()) {
+            throw new IllegalArgumentException("કૃપા કરીને માન્ય રજીસ્ટ્રેશન નંબર દાખલ કરો.");
+        }
+        StudentSubmission submission = repository.findBySubmissionCodeIgnoreCase(submissionCode.trim())
+                .orElseThrow(() -> new FileNotFoundException("આ રજીસ્ટ્રેશન નંબરનો કોઈ રેકોર્ડ મળ્યો નથી."));
+        return SubmissionSummaryDto.from(submission);
+    }
+
+    @Transactional
+    public DeleteResultResponse deleteById(Long id) throws FileNotFoundException {
+        StudentSubmission submission = repository.findById(id)
+                .orElseThrow(() -> new FileNotFoundException("વિદ્યાર્થીનો રેકોર્ડ મળ્યો નથી."));
+        StorageType storageType = submission.getMarksheetStorageType();
+        String storageKey = submission.getMarksheetStorageKey();
+        repository.delete(submission);
+        deleteQuietly(storageType, storageKey);
+        return new DeleteResultResponse(1L, "વિદ્યાર્થીનો રેકોર્ડ સફળતાપૂર્વક કાઢી નાખવામાં આવ્યો છે.");
+    }
+
+    @Transactional
+    public DeleteResultResponse deleteBySubmissionCode(String submissionCode) throws FileNotFoundException {
+        if (submissionCode == null || submissionCode.isBlank()) {
+            throw new IllegalArgumentException("કૃપા કરીને રજીસ્ટ્રેશન નંબર દાખલ કરો.");
+        }
+        StudentSubmission submission = repository.findBySubmissionCodeIgnoreCase(submissionCode.trim())
+                .orElseThrow(() -> new FileNotFoundException("આ રજીસ્ટ્રેશન નંબરનો કોઈ રેકોર્ડ મળ્યો નથી."));
+        StorageType storageType = submission.getMarksheetStorageType();
+        String storageKey = submission.getMarksheetStorageKey();
+        repository.delete(submission);
+        deleteQuietly(storageType, storageKey);
+        return new DeleteResultResponse(1L, "રજીસ્ટ્રેશન નંબર " + submission.getSubmissionCode() + " નો રેકોર્ડ કાઢી નાખવામાં આવ્યો છે.");
+    }
+
+    @Transactional
+    public DeleteResultResponse deleteByIds(List<Long> rawIds) {
+        if (rawIds == null || rawIds.isEmpty()) {
+            throw new IllegalArgumentException("કાઢી નાખવા માટે ઓછામાં ઓછો એક રેકોર્ડ પસંદ કરો.");
+        }
+        Set<Long> uniqueIds = new LinkedHashSet<>();
+        for (Long id : rawIds) {
+            if (id != null && id > 0) {
+                uniqueIds.add(id);
+            }
+        }
+        if (uniqueIds.isEmpty()) {
+            throw new IllegalArgumentException("કાઢી નાખવા માટે માન્ય રેકોર્ડ પસંદ કરો.");
+        }
+        List<StudentSubmission> found = repository.findAllById(uniqueIds);
+        if (found.isEmpty()) {
+            return new DeleteResultResponse(0L, "પસંદ કરેલ કોઈ રેકોર્ડ મળ્યો નથી.");
+        }
+        List<StorageRef> refs = found.stream()
+                .map(s -> new StorageRef(s.getMarksheetStorageType(), s.getMarksheetStorageKey()))
+                .toList();
+        repository.deleteAll(found);
+        for (StorageRef ref : refs) {
+            deleteQuietly(ref.type(), ref.key());
+        }
+        return new DeleteResultResponse(found.size(), found.size() + " રેકોર્ડ સફળતાપૂર્વક કાઢી નાખવામાં આવ્યા છે.");
+    }
+
+    @Transactional
+    public DeleteResultResponse deleteAllSubmissions() {
+        long deletedCount = 0;
+        while (true) {
+            Page<StudentSubmission> batch = repository.findAllByOrderByIdAsc(PageRequest.of(0, DELETE_BATCH_SIZE));
+            List<StudentSubmission> content = batch.getContent();
+            if (content.isEmpty()) {
+                break;
+            }
+            List<StorageRef> refs = content.stream()
+                    .map(s -> new StorageRef(s.getMarksheetStorageType(), s.getMarksheetStorageKey()))
+                    .toList();
+            repository.deleteAllInBatch(content);
+            if (entityManager != null) {
+                entityManager.flush();
+                entityManager.clear();
+            }
+            for (StorageRef ref : refs) {
+                deleteQuietly(ref.type(), ref.key());
+            }
+            deletedCount += content.size();
+        }
+        return new DeleteResultResponse(deletedCount, "તમામ " + deletedCount + " રેકોર્ડ સફળતાપૂર્વક કાઢી નાખવામાં આવ્યા છે.");
     }
 
     @Transactional(readOnly = true)
@@ -287,6 +426,14 @@ public class SubmissionService {
         };
     }
 
+    private void deleteQuietly(StorageType storageType, String storageKey) {
+        try {
+            storageService.delete(storageType, storageKey);
+        } catch (Exception ex) {
+            log.warn("Could not delete marksheet object {}: {}", storageKey, ex.getMessage());
+        }
+    }
+
     private String normalizeOptionalGrade(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -312,6 +459,9 @@ public class SubmissionService {
     private record ParsedResultYear(int numericYear, String label) {
     }
 
+    private record StorageRef(StorageType type, String key) {
+    }
+
     private String requireText(String val, String errorMsg, int maxLen) {
         if (val == null || val.isBlank()) {
             throw new IllegalArgumentException(errorMsg);
@@ -334,7 +484,7 @@ public class SubmissionService {
             digits = digits.substring(1);
         }
         if (!digits.matches("^[6-9]\\d{9}$")) {
-            throw new IllegalArgumentException("માન્ય 10 અંકનો મોબાઈલ નંબર દાખલ કરો.");
+            throw new IllegalArgumentException("માન્ય ૧૦ અંકનો મોબાઈલ નંબર દાખલ કરો.");
         }
         return digits;
     }
@@ -355,6 +505,16 @@ public class SubmissionService {
             return null;
         }
         return parseStudentType(raw);
+    }
+
+    private String generateUniqueSubmissionCode() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String candidate = generateSubmissionCode();
+            if (!repository.existsBySubmissionCode(candidate)) {
+                return candidate;
+            }
+        }
+        return generateSubmissionCode();
     }
 
     private String generateSubmissionCode() {

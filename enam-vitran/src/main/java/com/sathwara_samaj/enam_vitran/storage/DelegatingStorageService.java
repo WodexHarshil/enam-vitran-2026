@@ -38,6 +38,18 @@ public class DelegatingStorageService implements MarksheetStorageService {
         };
     }
 
+    @Override
+    public void delete(StorageType storageType, String key) throws IOException {
+        if (storageType == null || key == null || key.isBlank()) {
+            return;
+        }
+        switch (storageType) {
+            case S3 -> s3Storage.delete(key);
+            case LOCAL -> localStorage.delete(key);
+            case DATABASE -> dbStorage.delete(key);
+        }
+    }
+
     private StorageType resolveActiveStorageType() {
         String mode = appProperties.getStorage().getMode();
         if ("s3".equalsIgnoreCase(mode)) {

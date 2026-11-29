@@ -1,7 +1,10 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
-  HostListener,
+  OnDestroy,
+  Renderer2,
+  ViewChild,
   computed,
   effect,
   inject,
@@ -15,6 +18,7 @@ import { SelectOption } from '../../data/education-catalog';
 @Component({
   selector: 'app-searchable-select',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule],
   template: `
     <div class="relative">
@@ -42,12 +46,12 @@ import { SelectOption } from '../../data/education-catalog';
                 <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd" />
               </svg>
               <input
+                #searchBox
                 type="text"
                 [value]="searchTerm()"
                 (input)="onSearchInput($event)"
                 [placeholder]="searchPlaceholder()"
                 class="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                autofocus
               />
             </div>
           </div>
@@ -82,8 +86,11 @@ import { SelectOption } from '../../data/education-catalog';
     </div>
   `
 })
-export class SearchableSelectComponent {
+export class SearchableSelectComponent implements OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly renderer = inject(Renderer2);
+
+  @ViewChild('searchBox') searchBox?: ElementRef<HTMLInputElement>;
 
   readonly options = input.required<SelectOption[]>();
   readonly value = input<string>('');
@@ -94,6 +101,8 @@ export class SearchableSelectComponent {
 
   readonly isOpen = signal(false);
   readonly searchTerm = signal('');
+
+  private removeDocClickListener: (() => void) | null = null;
 
   readonly selectedOption = computed(() => {
     const val = this.value();
@@ -117,10 +126,20 @@ export class SearchableSelectComponent {
 
   constructor() {
     effect(() => {
-      if (!this.isOpen()) {
+      if (this.isOpen()) {
+        this.attachOutsideListener();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => this.searchBox?.nativeElement?.focus());
+        }
+      } else {
+        this.detachOutsideListener();
         this.searchTerm.set('');
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.detachOutsideListener();
   }
 
   toggleOpen(): void {
@@ -137,10 +156,21 @@ export class SearchableSelectComponent {
     this.isOpen.set(false);
   }
 
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    if (this.isOpen() && !this.host.nativeElement.contains(event.target as Node)) {
-      this.isOpen.set(false);
+  private attachOutsideListener(): void {
+    if (this.removeDocClickListener || typeof document === 'undefined') {
+      return;
+    }
+    this.removeDocClickListener = this.renderer.listen('document', 'click', (event: MouseEvent) => {
+      if (!this.host.nativeElement.contains(event.target as Node)) {
+        this.isOpen.set(false);
+      }
+    });
+  }
+
+  private detachOutsideListener(): void {
+    if (this.removeDocClickListener) {
+      this.removeDocClickListener();
+      this.removeDocClickListener = null;
     }
   }
 }

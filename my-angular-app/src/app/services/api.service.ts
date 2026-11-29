@@ -1,14 +1,16 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, finalize, of, shareReplay, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   AdminLoginResponse,
   AdminStatsResponse,
+  DeleteResultResponse,
   MarksheetPublicView,
   PagedSubmissionsResponse,
   RegistrationStatusResponse,
-  SubmissionResponse
+  SubmissionResponse,
+  SubmissionSummary
 } from '../models/submission.model';
 
 declare global {
@@ -37,6 +39,10 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = this.resolveBaseUrl();
 
+  private readonly cachedRegStatus = signal<RegistrationStatusResponse | null>(null);
+  private cachedRegStatusAt = 0;
+  private inFlightRegStatus$: Observable<RegistrationStatusResponse> | null = null;
+
   private resolveBaseUrl(): string {
     const runtimeUrl = typeof window !== 'undefined' ? window.__ENAM_CONFIG__?.apiBaseUrl?.trim() : '';
     if (runtimeUrl) {
@@ -55,20 +61,49 @@ export class ApiService {
     return this.baseUrl;
   }
 
+  getCachedRegistrationsOpen(): boolean {
+    return this.cachedRegStatus()?.open ?? true;
+  }
+
   pingHealth(): Observable<unknown> {
     return this.http.get(`${this.baseUrl}/api/health`);
   }
 
-  getRegistrationStatus(): Observable<RegistrationStatusResponse> {
-    return this.http.get<RegistrationStatusResponse>(`${this.baseUrl}/api/registrations/status`);
+  getRegistrationStatus(forceRefresh = false): Observable<RegistrationStatusResponse> {
+    const cached = this.cachedRegStatus();
+    if (!forceRefresh && cached && Date.now() - this.cachedRegStatusAt < 30_000) {
+      return of(cached);
+    }
+    if (!this.inFlightRegStatus$ || forceRefresh) {
+      this.inFlightRegStatus$ = this.http
+        .get<RegistrationStatusResponse>(`${this.baseUrl}/api/registrations/status`)
+        .pipe(
+          tap((res) => {
+            this.cachedRegStatus.set(res);
+            this.cachedRegStatusAt = Date.now();
+          }),
+          finalize(() => {
+            this.inFlightRegStatus$ = null;
+          }),
+          shareReplay(1)
+        );
+    }
+    return this.inFlightRegStatus$;
   }
 
   updateRegistrationStatus(token: string, open: boolean): Observable<RegistrationStatusResponse> {
-    return this.http.post<RegistrationStatusResponse>(
-      `${this.baseUrl}/api/admin/registration-status`,
-      { open },
-      { headers: this.authHeaders(token) }
-    );
+    return this.http
+      .post<RegistrationStatusResponse>(
+        `${this.baseUrl}/api/admin/registration-status`,
+        { open },
+        { headers: this.authHeaders(token) }
+      )
+      .pipe(
+        tap((res) => {
+          this.cachedRegStatus.set(res);
+          this.cachedRegStatusAt = Date.now();
+        })
+      );
   }
 
   submitStudentForm(formData: FormData): Observable<SubmissionResponse> {
@@ -89,6 +124,20 @@ export class ApiService {
     return this.http.post<AdminLoginResponse>(`${this.baseUrl}/api/admin/login`, { password });
   }
 
+  verifyAdminSession(token: string): Observable<{ authenticated: boolean }> {
+    return this.http.get<{ authenticated: boolean }>(`${this.baseUrl}/api/admin/verify`, {
+      headers: this.authHeaders(token)
+    });
+  }
+
+  adminLogout(token: string): Observable<{ loggedOut: boolean }> {
+    return this.http.post<{ loggedOut: boolean }>(
+      `${this.baseUrl}/api/admin/logout`,
+      {},
+      { headers: this.authHeaders(token) }
+    );
+  }
+
   getAdminStats(token: string): Observable<AdminStatsResponse> {
     return this.http.get<AdminStatsResponse>(`${this.baseUrl}/api/admin/stats`, {
       headers: this.authHeaders(token)
@@ -100,6 +149,43 @@ export class ApiService {
       headers: this.authHeaders(token),
       params: this.buildFilterParams(query, true)
     });
+  }
+
+  findSubmissionByCode(token: string, code: string): Observable<SubmissionSummary> {
+    return this.http.get<SubmissionSummary>(
+      `${this.baseUrl}/api/admin/submissions/by-code/${encodeURIComponent(code.trim())}`,
+      { headers: this.authHeaders(token) }
+    );
+  }
+
+  deleteSubmissionById(token: string, id: number): Observable<DeleteResultResponse> {
+    return this.http.delete<DeleteResultResponse>(
+      `${this.baseUrl}/api/admin/submissions/${id}`,
+      { headers: this.authHeaders(token) }
+    );
+  }
+
+  deleteSubmissionByCode(token: string, code: string): Observable<DeleteResultResponse> {
+    return this.http.delete<DeleteResultResponse>(
+      `${this.baseUrl}/api/admin/submissions/by-code/${encodeURIComponent(code.trim())}`,
+      { headers: this.authHeaders(token) }
+    );
+  }
+
+  bulkDeleteSubmissions(token: string, ids: number[]): Observable<DeleteResultResponse> {
+    return this.http.post<DeleteResultResponse>(
+      `${this.baseUrl}/api/admin/submissions/bulk-delete`,
+      { ids },
+      { headers: this.authHeaders(token) }
+    );
+  }
+
+  deleteAllSubmissions(token: string): Observable<DeleteResultResponse> {
+    return this.http.post<DeleteResultResponse>(
+      `${this.baseUrl}/api/admin/submissions/delete-all`,
+      { confirm: true },
+      { headers: this.authHeaders(token) }
+    );
   }
 
   fetchAdminMarksheetBlob(token: string, id: number): Observable<Blob> {

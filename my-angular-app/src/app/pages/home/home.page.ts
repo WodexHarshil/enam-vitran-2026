@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { QrCodeCardComponent } from '../../components/qr-code-card/qr-code-card.component';
@@ -7,6 +7,7 @@ import { ApiService } from '../../services/api.service';
 @Component({
   selector: 'app-home-page',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterLink, QrCodeCardComponent],
   template: `
     <!-- Hero Section Featuring Lord Shiva Kailash Artwork -->
@@ -18,16 +19,16 @@ import { ApiService } from '../../services/api.service';
       <div class="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 md:py-16 lg:grid-cols-12 lg:gap-12 lg:px-8">
         <!-- Hero Text & Actions -->
         <div class="lg:col-span-6">
-          <div class="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-4 py-1.5 text-xs font-semibold text-amber-200 backdrop-blur sm:text-sm">
+          <div class="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/15 px-4 py-1.5 text-xs font-semibold text-amber-200 sm:text-sm">
             <span>॥ ૐ નમઃ શિવાય ॥</span>
             <span class="text-amber-400">•</span>
             <span>સતવારા સમાજ • ગુજરાત</span>
           </div>
 
           <h1 class="mt-5 font-serif-gu text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
-            સતવારા સમાજ
+            શ્રી સતવારા સોશ્યલ ગ્રુપ રતનપર
             <span class="mt-1 block bg-gradient-to-r from-amber-300 via-orange-300 to-yellow-200 bg-clip-text text-transparent">
-              ઇનામ-વિતરણ સમારોહ ૨૦૨૫-૨૦૨૬
+              ઇનામ-વિતરણ વર્ષ ૨૦૨૫-૨૦૨૬
             </span>
           </h1>
 
@@ -37,7 +38,7 @@ import { ApiService } from '../../services/api.service';
 
           <!-- Action Buttons -->
           @if (!registrationsOpen()) {
-            <div class="mt-6 rounded-2xl border border-red-400/50 bg-red-950/75 px-4 py-3 text-sm font-semibold text-red-100 backdrop-blur">
+            <div class="mt-6 rounded-2xl border border-red-400/50 bg-red-950/90 px-4 py-3 text-sm font-semibold text-red-100">
               🔒 હાલમાં વિદ્યાર્થી રજીસ્ટ્રેશન બંધ કરવામાં આવ્યા છે. નવી અરજીઓ સ્વીકારવામાં આવતી નથી.
             </div>
           }
@@ -65,7 +66,7 @@ import { ApiService } from '../../services/api.service';
 
             <a
               routerLink="/admin"
-              class="inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-300/40 bg-white/10 px-6 py-4 text-base font-semibold text-amber-100 backdrop-blur transition hover:border-amber-300 hover:bg-white/15"
+              class="inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-300/40 bg-white/10 px-6 py-4 text-base font-semibold text-amber-100 transition hover:border-amber-300 hover:bg-white/15"
             >
               <svg class="h-5 w-5 text-amber-300" viewBox="0 0 20 20" fill="currentColor">
                 <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" />
@@ -98,7 +99,9 @@ import { ApiService } from '../../services/api.service';
               <img
                 src="/images/lord-shiva-kailash.jpg"
                 alt="કૈલાશ પર્વત પર ધ્યાનમગ્ન ભગવાન શિવજી"
-                class="aspect-[3/2] w-full object-cover object-center transition duration-700 hover:scale-[1.02]"
+                decoding="async"
+                fetchpriority="high"
+                class="aspect-[3/2] w-full object-cover object-center transition duration-500 hover:scale-[1.02]"
               />
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs text-amber-100/90">
@@ -306,7 +309,7 @@ import { ApiService } from '../../services/api.service';
 })
 export class HomePage implements OnInit {
   private readonly api = inject(ApiService);
-  readonly registrationsOpen = signal(true);
+  readonly registrationsOpen = signal(this.api.getCachedRegistrationsOpen());
 
   ngOnInit(): void {
     this.api.getRegistrationStatus().subscribe({

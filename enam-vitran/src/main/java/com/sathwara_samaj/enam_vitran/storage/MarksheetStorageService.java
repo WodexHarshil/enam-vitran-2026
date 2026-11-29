@@ -9,4 +9,6 @@ public interface MarksheetStorageService {
     StorageType store(String key, byte[] bytes, String contentType) throws IOException;
 
     InputStream loadStream(StorageType storageType, String key) throws IOException;
+
+    void delete(StorageType storageType, String key) throws IOException;
 }

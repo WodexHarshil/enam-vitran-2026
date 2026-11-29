@@ -30,13 +30,16 @@ public class S3SigV4StorageService {
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
     private static final String EMPTY_SHA256 =
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    private static final int MAX_ATTEMPTS = 3;
 
     private final AppProperties appProperties;
     private final HttpClient httpClient;
 
     public S3SigV4StorageService(AppProperties appProperties) {
         this.appProperties = appProperties;
+        // HTTP/1.1 avoids intermittent HTTP/2 GOAWAY / stream reset errors against Backblaze B2 S3 endpoints
         this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
     }
@@ -45,59 +48,129 @@ public class S3SigV4StorageService {
         AppProperties.Storage.S3 s3 = appProperties.getStorage().getS3();
         URI uri = buildObjectUri(s3, key);
         String payloadHash = sha256Hex(bytes);
-        Instant now = Instant.now();
-        String amzDate = AMZ_DATE_FMT.format(now);
-        String dateStamp = DATE_STAMP_FMT.format(now);
 
-        String authorization = signRequest("PUT", uri, s3, payloadHash, amzDate, dateStamp);
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            Instant now = Instant.now();
+            String amzDate = AMZ_DATE_FMT.format(now);
+            String dateStamp = DATE_STAMP_FMT.format(now);
+            String authorization = signRequest("PUT", uri, s3, payloadHash, amzDate, dateStamp);
 
-        HttpRequest request = HttpRequest.newBuilder(uri)
-                .timeout(Duration.ofSeconds(90))
-                .header("x-amz-content-sha256", payloadHash)
-                .header("x-amz-date", amzDate)
-                .header("Content-Type", contentType)
-                .header("Authorization", authorization)
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
-                .build();
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(Duration.ofSeconds(90))
+                    .header("x-amz-content-sha256", payloadHash)
+                    .header("x-amz-date", amzDate)
+                    .header("Content-Type", contentType)
+                    .header("Authorization", authorization)
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                    .build();
 
-        try {
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IOException("S3 PUT failed with status " + response.statusCode() + ": " + response.body());
+            try {
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                if (status >= 200 && status < 300) {
+                    return;
+                }
+                lastError = new IOException("S3 PUT failed with status " + status + ": " + response.body());
+                if (status < 500 && status != 429) {
+                    throw lastError;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("S3 upload interrupted", e);
+            } catch (IOException e) {
+                lastError = e;
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("S3 upload interrupted", e);
+
+            if (attempt < MAX_ATTEMPTS) {
+                sleepBeforeRetry(attempt);
+            }
         }
+        throw lastError != null ? lastError : new IOException("S3 PUT failed");
     }
 
     public InputStream loadStream(String key) throws IOException {
         AppProperties.Storage.S3 s3 = appProperties.getStorage().getS3();
         URI uri = buildObjectUri(s3, key);
+
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            Instant now = Instant.now();
+            String amzDate = AMZ_DATE_FMT.format(now);
+            String dateStamp = DATE_STAMP_FMT.format(now);
+            String authorization = signRequest("GET", uri, s3, EMPTY_SHA256, amzDate, dateStamp);
+
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(Duration.ofSeconds(90))
+                    .header("x-amz-content-sha256", EMPTY_SHA256)
+                    .header("x-amz-date", amzDate)
+                    .header("Authorization", authorization)
+                    .GET()
+                    .build();
+
+            try {
+                HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                int status = response.statusCode();
+                if (status >= 200 && status < 300) {
+                    return response.body();
+                }
+                response.body().close();
+                lastError = new IOException("S3 GET failed with status " + status);
+                if (status < 500 && status != 429) {
+                    throw lastError;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("S3 download interrupted", e);
+            } catch (IOException e) {
+                lastError = e;
+            }
+
+            if (attempt < MAX_ATTEMPTS) {
+                sleepBeforeRetry(attempt);
+            }
+        }
+        throw lastError != null ? lastError : new IOException("S3 GET failed");
+    }
+
+    public void delete(String key) throws IOException {
+        AppProperties.Storage.S3 s3 = appProperties.getStorage().getS3();
+        if (!s3.isConfigured()) {
+            return;
+        }
+        URI uri = buildObjectUri(s3, key);
         Instant now = Instant.now();
         String amzDate = AMZ_DATE_FMT.format(now);
         String dateStamp = DATE_STAMP_FMT.format(now);
-
-        String authorization = signRequest("GET", uri, s3, EMPTY_SHA256, amzDate, dateStamp);
+        String authorization = signRequest("DELETE", uri, s3, EMPTY_SHA256, amzDate, dateStamp);
 
         HttpRequest request = HttpRequest.newBuilder(uri)
-                .timeout(Duration.ofSeconds(90))
+                .timeout(Duration.ofSeconds(30))
                 .header("x-amz-content-sha256", EMPTY_SHA256)
                 .header("x-amz-date", amzDate)
                 .header("Authorization", authorization)
-                .GET()
+                .DELETE()
                 .build();
 
         try {
-            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                response.body().close();
-                throw new IOException("S3 GET failed with status " + response.statusCode());
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            int status = response.statusCode();
+            if (status == 404 || (status >= 200 && status < 300)) {
+                return;
             }
-            return response.body();
+            throw new IOException("S3 DELETE failed with status " + status + ": " + response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("S3 download interrupted", e);
+            throw new IOException("S3 delete interrupted", e);
+        }
+    }
+
+    private void sleepBeforeRetry(int attempt) throws IOException {
+        try {
+            Thread.sleep(350L * attempt);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("S3 operation interrupted", e);
         }
     }
 

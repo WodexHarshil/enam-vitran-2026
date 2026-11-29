@@ -15,6 +15,10 @@ public interface StudentSubmissionRepository
 
     Optional<StudentSubmission> findByIdAndMarksheetToken(Long id, String marksheetToken);
 
+    Optional<StudentSubmission> findBySubmissionCodeIgnoreCase(String submissionCode);
+
+    boolean existsBySubmissionCode(String submissionCode);
+
     long countByStudentType(StudentType studentType);
 
     @Query("""

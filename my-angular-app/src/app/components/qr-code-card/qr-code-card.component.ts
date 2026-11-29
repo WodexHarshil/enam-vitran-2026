@@ -1,13 +1,14 @@
-import { AfterViewInit, Component, ElementRef, ViewChild, computed, input, signal } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, ViewChild, computed, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import QRCode from 'qrcode';
 
 @Component({
   selector: 'app-qr-code-card',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule],
   template: `
-    <div class="rounded-3xl border border-amber-200/80 bg-white/95 p-6 shadow-xl shadow-amber-950/5 backdrop-blur">
+    <div class="rounded-3xl border border-amber-200/80 bg-white p-6 shadow-xl shadow-amber-950/5">
       <div class="flex flex-col items-center text-center">
         @if (registrationsOpen()) {
           <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">

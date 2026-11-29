@@ -9,6 +9,8 @@ spring:
       maximum-pool-size: 8
       minimum-idle: 1
       connection-timeout: 30000
+      validation-timeout: 5000
+      connection-test-query: SELECT 1
       idle-timeout: 300000
       max-lifetime: 900000
       keepalive-time: 240000

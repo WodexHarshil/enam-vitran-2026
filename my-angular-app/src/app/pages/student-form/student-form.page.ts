@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   OnDestroy,
@@ -40,6 +41,7 @@ const ALLOWED_EXTENSION_PATTERN = /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i;
 @Component({
   selector: 'app-student-form-page',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, FormsModule, RouterLink, SearchableSelectComponent],
   template: `
     <section class="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -56,12 +58,7 @@ const ALLOWED_EXTENSION_PATTERN = /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i;
         </span>
       </div>
 
-      @if (checkingStatus()) {
-        <div class="rounded-3xl border border-amber-200 bg-white p-12 text-center shadow-sm">
-          <div class="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-amber-200 border-t-amber-600"></div>
-          <p class="mt-4 text-sm font-semibold text-slate-600">રજીસ્ટ્રેશન સ્થિતિ ચકાસાઈ રહી છે...</p>
-        </div>
-      } @else if (!registrationsOpen()) {
+      @if (!registrationsOpen()) {
         <!-- Registrations Closed Card -->
         <div class="rounded-3xl border border-red-200 bg-white p-8 text-center shadow-xl shadow-red-950/5 sm:p-10">
           <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-700">
@@ -608,6 +605,7 @@ const ALLOWED_EXTENSION_PATTERN = /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i;
                     <img
                       [src]="camPreview"
                       alt="કેમેરાથી પાડેલો ફોટો"
+                      decoding="async"
                       class="mx-auto mt-3 max-h-80 rounded-xl border border-slate-200 bg-white object-contain shadow-sm"
                     />
                   }
@@ -666,6 +664,7 @@ const ALLOWED_EXTENSION_PATTERN = /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i;
                       <img
                         [src]="previewUrl()"
                         alt="માર્કશીટ પૂર્વદર્શન"
+                        decoding="async"
                         class="mx-auto mt-3 max-h-80 rounded-xl border border-slate-200 bg-white object-contain shadow-sm"
                       />
                     }
@@ -793,9 +792,8 @@ export class StudentFormPage implements OnInit, OnDestroy {
   readonly compulsoryYearValue = COMPULSORY_RESULT_YEAR_VALUE;
   readonly compulsoryYearLabel = COMPULSORY_RESULT_YEAR_GUJARATI;
 
-  // Registration status check
-  readonly checkingStatus = signal(true);
-  readonly registrationsOpen = signal(true);
+  // Registration status check (non-blocking for instant form opening)
+  readonly registrationsOpen = signal(this.api.getCachedRegistrationsOpen());
 
   // Basic fields
   readonly studentSurname = signal('');
@@ -863,15 +861,32 @@ export class StudentFormPage implements OnInit, OnDestroy {
     return digits;
   });
 
+  readonly isValidMobile = computed(() => /^[6-9]\d{9}$/.test(this.normalizedMobile()));
+
+  readonly isValidPercentage = computed(() => {
+    const raw = this.toAsciiDigits(String(this.schoolPercentage() ?? '')).trim();
+    const val = Number(raw);
+    return raw !== '' && Number.isFinite(val) && val > 0 && val <= 100;
+  });
+
+  readonly isValidPercentile = computed(() => {
+    const raw = this.toAsciiDigits(String(this.schoolPercentile() ?? '')).trim();
+    const val = Number(raw);
+    return raw !== '' && Number.isFinite(val) && val >= 0 && val <= 100;
+  });
+
+  readonly isValidCgpa = computed(() => {
+    const raw = this.toAsciiDigits(String(this.collegeCgpa() ?? '')).trim();
+    const val = Number(raw);
+    return raw !== '' && Number.isFinite(val) && val > 0 && val <= 10;
+  });
+
   ngOnInit(): void {
     this.api.getRegistrationStatus().subscribe({
       next: (status) => {
         this.registrationsOpen.set(status.open);
-        this.checkingStatus.set(false);
       },
-      error: () => {
-        this.checkingStatus.set(false);
-      }
+      error: () => {}
     });
   }
 
@@ -879,28 +894,6 @@ export class StudentFormPage implements OnInit, OnDestroy {
     this.stopMediaStream();
     this.clearPendingCamera();
     this.clearFileSelection();
-  }
-
-  isValidMobile(): boolean {
-    return /^[6-9]\d{9}$/.test(this.normalizedMobile());
-  }
-
-  isValidPercentage(): boolean {
-    const raw = this.toAsciiDigits(String(this.schoolPercentage() ?? '')).trim();
-    const val = Number(raw);
-    return raw !== '' && Number.isFinite(val) && val > 0 && val <= 100;
-  }
-
-  isValidPercentile(): boolean {
-    const raw = this.toAsciiDigits(String(this.schoolPercentile() ?? '')).trim();
-    const val = Number(raw);
-    return raw !== '' && Number.isFinite(val) && val >= 0 && val <= 100;
-  }
-
-  isValidCgpa(): boolean {
-    const raw = this.toAsciiDigits(String(this.collegeCgpa() ?? '')).trim();
-    const val = Number(raw);
-    return raw !== '' && Number.isFinite(val) && val > 0 && val <= 10;
   }
 
   selectStudentType(type: StudentType): void {

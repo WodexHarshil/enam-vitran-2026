@@ -33,4 +33,13 @@ public class LocalFileStorageService {
         }
         return Files.newInputStream(target);
     }
+
+    public void delete(String key) throws IOException {
+        Path base = Path.of(appProperties.getStorage().getLocalDir()).toAbsolutePath().normalize();
+        Path target = base.resolve(key).normalize();
+        if (!target.startsWith(base)) {
+            throw new SecurityException("Invalid storage key path");
+        }
+        Files.deleteIfExists(target);
+    }
 }
